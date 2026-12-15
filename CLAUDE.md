@@ -1,10 +1,10 @@
-# Classroom Response App
+# Monocle (classroom response app)
 
-A free replacement for Top Hat Classroom: live polls, attendance (rotating code + geofence), and Canvas CSV export. Full background, decisions and build order are in `Classroom Response App Brief.md`. Read it before starting a build step.
+Monocle is a free replacement for Top Hat Classroom (the name plays on Top Hat): live polls, attendance (rotating code + geofence), and Canvas CSV export. Full background, decisions and build order are in `Classroom Response App Brief.md`. Read it before starting a build step.
 
 ## Stack
 
-- Front end: static files on GitHub Pages (planned address `poll.ravilla.org`).
+- Front end: static files in `web/`, published by `.github/workflows/pages.yml` to GitHub Pages at https://poll.ravilla.org (repo `rossdavilla/classroom-response`, public).
 - Backend: Supabase project "rossdavilla's Project", ref `fbhsnqvyavyeknnytasa` (`https://fbhsnqvyavyeknnytasa.supabase.co`), region East US (us-east-1). This folder is linked to it (`supabase link`).
 - Database changes live in `supabase/migrations/`; database tests (pgTAP) in `supabase/tests/`.
 

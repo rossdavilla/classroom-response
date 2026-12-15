@@ -1,5 +1,7 @@
 # Classroom Response App: Project Brief
 
+**Name:** the app is called **Monocle** (a nod to Top Hat), decided December 14, 2026. A visual look to match the name comes later.
+
 This brief summarizes a planning conversation (December 2026) about building a Top Hat Classroom replacement as a web app with Claude Code. It records the decisions made so far, the proposed architecture, and the open questions. Hand it to Claude Code as the starting context for the project.
 
 ## Who and why
@@ -77,7 +79,7 @@ Decided December 2026. Nothing needs to be purchased until the pilot term starts
   - **CNAME** `4445gmzvrweo` → `googlehosted.com`: a Google ownership check.
   - **CNAME** `ftp` → `ravilla.org`: left over from old web hosting.
 - **Added December 14, 2026 for Resend** (all verified): TXT `resend._domainkey.login`, CNAME `rsend.login` → `rsend.forge.rmta.net`, CNAME `send.login` → `send.forge.rmta.net`. Resend domain `login.ravilla.org`, region North Virginia (us-east-1), click and open tracking off.
-- Still to add: a CNAME for the front end (`poll`).
+- **Added December 14, 2026 for the front end:** CNAME `poll` → `rossdavilla.github.io`. The site is published from the public repo `rossdavilla/classroom-response` (only its `web/` folder) to https://poll.ravilla.org.
 
 ## Estimated costs
 

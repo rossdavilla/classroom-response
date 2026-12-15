@@ -15,7 +15,7 @@ async function start() {
   } else {
     app.classList.replace('wide', 'narrow');
     renderLogin(app, {
-      heading: 'Instructor sign-in',
+      heading: 'Monocle instructor sign-in',
       intro: 'We\'ll email you a code; no password needed.',
       onSignedIn: signedIn,
     });
@@ -65,7 +65,7 @@ function render() {
   const course = courses.find((c) => c.id === selectedId) ?? null;
   setChildren(app,
     el('div', { class: 'card toolbar' },
-      el('h1', { style: 'margin:0;flex:1' }, 'Instructor'),
+      el('h1', { style: 'margin:0;flex:1' }, 'Monocle · Instructor'),
       el('span', { class: 'muted' }, session.user.email),
       el('button', { type: 'button', class: 'secondary', onClick: signOut }, 'Sign out')),
     coursesCard(),

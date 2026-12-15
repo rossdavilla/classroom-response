@@ -8,7 +8,7 @@ async function start() {
     showHome(session);
   } else {
     renderLogin(app, {
-      heading: 'Sign in to class',
+      heading: 'Sign in to Monocle',
       intro: 'Use your school email. We\'ll email you a code; no password needed. You only do this once per phone.',
       onSignedIn: showHome,
     });
