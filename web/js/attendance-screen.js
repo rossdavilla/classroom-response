@@ -1,11 +1,14 @@
-// Full-screen attendance for the projector.
+// Attendance for the projector. Runs in the pop-out window (popOut, see
+// present-window.js), or over the dashboard if the browser blocks pop-outs.
 //   1. Reads the instructor's location (up to 10 seconds). That point is the
 //      center of the check-in area, since the instructor is in the room.
 //   2. Starts attendance and shows a 4-digit code that changes every 30
 //      seconds, with how many students have checked in. Never shows names.
-// "Close attendance" ends check-in; "Keep open" goes back to the dashboard
-// and leaves check-in open (for latecomers while a question is presented).
+// "Close attendance" ends check-in. Presenting a question from the dashboard
+// replaces the code and leaves check-in open for latecomers; "Show code" on
+// the dashboard brings it back.
 import { supabase, el } from './common.js';
+import { fullscreenButton } from './pop-out.js';
 import { readLocation, formatDistance } from './location.js';
 
 const LOCATION_ERRORS = {
@@ -14,7 +17,7 @@ const LOCATION_ERRORS = {
   3: 'Finding your location took too long. Make sure Wi-Fi is on, then try again.',
 };
 
-export function takeAttendance({ course, classSession, alreadyOpen = false, onExit }) {
+export function takeAttendance({ course, classSession, alreadyOpen = false, popOut = false, onExit }) {
   let exited = false;
   const sessionId = classSession.id;
   const state = {
@@ -35,7 +38,7 @@ export function takeAttendance({ course, classSession, alreadyOpen = false, onEx
   const overlay = el('div', { class: 'presenter attendance-screen', role: 'dialog', 'aria-label': 'Attendance' });
   document.body.append(overlay);
   document.body.classList.add('presenting');
-  overlay.requestFullscreen?.().catch(() => {});
+  if (!popOut) document.documentElement.requestFullscreen?.().catch(() => {});
 
   // ----------------------------------------------------------------- data
   async function locateAndStart() {
@@ -92,6 +95,15 @@ export function takeAttendance({ course, classSession, alreadyOpen = false, onEx
     render();
   }
 
+  // Attendance can also be closed from the dashboard: take the code down.
+  async function checkStillOpen() {
+    if (exited || state.phase !== 'code' || state.busy) return;
+    const { data, error } = await supabase.from('class_sessions')
+      .select('attendance_opens_at, attendance_closes_at').eq('id', sessionId).maybeSingle();
+    if (exited || error || state.phase !== 'code') return;
+    if (!data?.attendance_opens_at || data.attendance_closes_at) exit();
+  }
+
   async function loadCount() {
     const { count } = await supabase.from('attendance').select('id', { count: 'exact', head: true }).eq('session_id', sessionId);
     if (exited || count === null || count === undefined) return;
@@ -105,8 +117,9 @@ export function takeAttendance({ course, classSession, alreadyOpen = false, onEx
 
   const channel = supabase.channel(`attendance-${sessionId}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance', filter: `session_id=eq.${sessionId}` }, countSoon)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'class_sessions', filter: `id=eq.${sessionId}` }, checkStillOpen)
     .subscribe((status) => { if (status === 'SUBSCRIBED') countSoon(); });
-  const poll = setInterval(loadCount, 5000); // in case a live update is missed
+  const poll = setInterval(() => { loadCount(); checkStillOpen(); }, 5000); // in case a live update is missed
 
   supabase.from('roster').select('id', { count: 'exact', head: true })
     .eq('course_id', course.id).not('auth_user_id', 'is', null)
@@ -130,12 +143,9 @@ export function takeAttendance({ course, classSession, alreadyOpen = false, onEx
     exit();
   }
 
-  function toggleFullscreen() {
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else overlay.requestFullscreen?.().catch(() => {});
-  }
-
-  function exit() {
+  // Takes the code off the screen; doesn't close attendance. The pop-out
+  // stays full screen, since something else may be shown next.
+  function stop() {
     if (exited) return;
     exited = true;
     clearTimeout(codeTimer);
@@ -144,14 +154,19 @@ export function takeAttendance({ course, classSession, alreadyOpen = false, onEx
     clearInterval(tick);
     supabase.removeChannel(channel);
     document.removeEventListener('keydown', onKey);
-    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    if (!popOut && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     overlay.remove();
     document.body.classList.remove('presenting');
-    onExit?.();
+  }
+
+  function exit(reason) { // 'close': the × button
+    if (exited) return;
+    stop();
+    onExit?.(reason);
   }
 
   function onKey(event) {
-    if (event.key === 'Escape' && !document.fullscreenElement) exit();
+    if (event.key === 'Escape' && !popOut && !document.fullscreenElement) exit();
   }
   document.addEventListener('keydown', onKey);
 
@@ -161,10 +176,10 @@ export function takeAttendance({ course, classSession, alreadyOpen = false, onEx
     refs = {};
     const top = el('div', { class: 'p-top' },
       el('span', { class: 'p-count-label' }, 'Attendance'),
-      el('button', { type: 'button', class: 'p-icon', title: 'Full screen', 'aria-label': 'Full screen', onClick: toggleFullscreen }, '⛶'),
+      fullscreenButton({ popOut }),
       el('button', {
-        type: 'button', class: 'p-icon', title: state.phase === 'code' ? 'Go back and keep attendance open (Esc)' : 'Cancel (Esc)',
-        'aria-label': 'Go back', onClick: exit,
+        type: 'button', class: 'p-icon', title: popOut ? 'Close this window (attendance stays open)' : state.phase === 'code' ? 'Go back and keep attendance open (Esc)' : 'Cancel (Esc)',
+        'aria-label': 'Go back', onClick: () => exit('close'),
       }, '×'));
 
     if (state.phase === 'locating') {
@@ -211,11 +226,11 @@ export function takeAttendance({ course, classSession, alreadyOpen = false, onEx
           el('div', { class: 'p-track' }, refs.fill)),
         el('div', { class: 'p-controls' },
           el('button', { type: 'button', disabled: state.busy, onClick: closeAttendance }, 'Close attendance'),
-          el('button', { type: 'button', class: 'secondary', onClick: exit }, 'Keep open & go back'),
+          popOut ? null : el('button', { type: 'button', class: 'secondary', onClick: () => exit('close') }, 'Keep open & go back'),
           el('span', { class: `a-area${area?.none ? ' warn' : ''}` }, areaNote))));
   }
 
   render();
   if (alreadyOpen) { loadArea(); nextCode(); } else locateAndStart();
-  return { exit };
+  return { stop };
 }

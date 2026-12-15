@@ -7,6 +7,7 @@
 import { supabase, el, setChildren, showMessage, illustration } from './common.js';
 import { present } from './presenter.js';
 import { takeAttendance } from './attendance-screen.js';
+import { openPopOut, onPopOutChange } from './pop-out.js';
 import { formatDistance, IMPRECISE_M } from './location.js';
 import {
   LETTERS, TYPES, icon, wordCounts, parseClicks, signedUrl, fetchAll,
@@ -170,6 +171,8 @@ export function contentView({ course, container }) {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'class_sessions', filter: `course_id=eq.${course.id}` }, () => schedule('tree'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, () => schedule('detail'))
     .subscribe();
+
+  const stopListening = onPopOutChange(() => { schedule('tree'); schedule('detail'); });
 
   // ------------------------------------------------------------------- tree
   function select(selection) {
@@ -427,6 +430,8 @@ export function contentView({ course, container }) {
 
     function open() {
       const s = sById(sessionId);
+      if (openPopOut({ view: 'attendance', session: sessionId })) return;
+      popOutBlocked();
       takeAttendance({
         course, classSession: s, alreadyOpen: attendanceOpen(s),
         onExit: async () => { await loadTree(); detail?.reload(); },
@@ -521,7 +526,15 @@ export function contentView({ course, container }) {
     return { node, reload, update };
   }
 
+  // Presenting opens in a pop-out window for the projector. If the browser
+  // blocks it, it opens over the dashboard instead.
+  function popOutBlocked() {
+    alert('Your browser blocked the projector window, so this opens here instead. To get the separate window, allow pop-ups for this site in your browser\'s address bar.');
+  }
+
   function presentFrom(classSession, questionId) {
+    if (openPopOut({ view: 'question', session: classSession.id, question: questionId })) return;
+    popOutBlocked();
     const qs = questionsOf(classSession.id);
     present({
       course, classSession, questions: qs,
@@ -1057,6 +1070,7 @@ export function contentView({ course, container }) {
   return {
     stop() {
       stopped = true;
+      stopListening();
       clearTimeout(treeTimer);
       clearTimeout(detailTimer);
       supabase.removeChannel(channel);

@@ -1,4 +1,5 @@
-// Full-screen presenting mode for the projector.
+// Presenting mode for the projector. Runs in the pop-out window (popOut, see
+// present-window.js), or over the dashboard if the browser blocks pop-outs.
 //
 // Flow for each question:
 //   Start      not started yet: the prompt with "Start question" and "Skip"
@@ -10,6 +11,7 @@
 // show live while open. Arrow keys (or ‹ ›) move between questions; Esc exits.
 // Student names are never shown here.
 import { supabase, el } from './common.js';
+import { fullscreenButton } from './pop-out.js';
 import { LETTERS, TYPES, svg, icon, wordCounts, wordCloud, parseClicks, drawHeatmap, signedUrl } from './questions.js';
 
 // Horizontal bar drawn in SVG so it stays sharp on a projector at any size.
@@ -19,7 +21,7 @@ function bar(pct, correct) {
     svg('rect', { x: 0, y: 0, width: Math.max(0, Math.min(100, pct)), height: 10, class: correct ? 'p-bar-fill correct' : 'p-bar-fill' }));
 }
 
-export function present({ course, classSession, questions, startIndex = 0, onExit }) {
+export function present({ course, classSession, questions, startIndex = 0, popOut = false, resume = false, onExit }) {
   let exited = false;
   const state = {
     questions: questions.slice(),
@@ -132,27 +134,29 @@ export function present({ course, classSession, questions, startIndex = 0, onExi
     loadResults().then(render);
   }
 
-  function toggleFullscreen() {
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else overlay.requestFullscreen?.().catch(() => {});
-  }
-
-  function exit() {
+  // Takes the question off the screen. The pop-out stays full screen, since
+  // something else may be shown next.
+  function stop() {
     if (exited) return;
     exited = true;
     clearTimeout(timer);
     clearInterval(poll);
     supabase.removeChannel(channel);
     document.removeEventListener('keydown', onKey);
-    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    if (!popOut && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     overlay.remove();
     document.body.classList.remove('presenting');
-    onExit?.();
+  }
+
+  function exit(reason) { // 'close': the × button
+    if (exited) return;
+    stop();
+    onExit?.(reason);
   }
 
   function onKey(event) {
     if (event.target.closest?.('input, textarea, select')) return;
-    if (event.key === 'Escape' && !document.fullscreenElement) exit();
+    if (event.key === 'Escape' && !popOut && !document.fullscreenElement) exit();
     else if (event.key === 'ArrowRight') go(1);
     else if (event.key === 'ArrowLeft') go(-1);
   }
@@ -250,8 +254,8 @@ export function present({ course, classSession, questions, startIndex = 0, onExi
       q.type === 'multiple_choice'
         ? el('span', { class: `badge ${state.correct ? 'correct' : ''}` }, state.correct ? 'Has a correct answer' : 'No correct answer')
         : null,
-      el('button', { type: 'button', class: 'p-icon', title: 'Full screen', 'aria-label': 'Full screen', onClick: toggleFullscreen }, '⛶'),
-      el('button', { type: 'button', class: 'p-icon', title: 'Exit (Esc)', 'aria-label': 'Exit presenting', onClick: exit }, '×'));
+      fullscreenButton({ popOut }),
+      el('button', { type: 'button', class: 'p-icon', title: popOut ? 'Close this window' : 'Exit (Esc)', 'aria-label': 'Exit presenting', onClick: () => exit('close') }, '×'));
 
     const nav = el('div', { class: 'p-nav' },
       el('button', { type: 'button', class: 'p-icon', 'aria-label': 'Previous question', disabled: state.index === 0, onClick: () => go(-1) }, '‹'),
@@ -312,13 +316,13 @@ export function present({ course, classSession, questions, startIndex = 0, onExi
     );
   }
 
-  // Fill the screen. This must run during the click that started presenting;
-  // if the browser refuses, the overlay still fills the window.
-  overlay.requestFullscreen?.().catch(() => {});
+  // Over the dashboard, fill the screen right away (allowed only during the
+  // click that started presenting). The pop-out has a button for it.
+  if (!popOut) document.documentElement.requestFullscreen?.().catch(() => {});
   render();
   // Presenting a question that was already asked opens it again.
   const first = current();
-  if (first?.opened_at && !first.is_open) setOpen(true); else refresh();
+  if (first?.opened_at && !first.is_open && !resume) setOpen(true); else refresh();
 
-  return { exit };
+  return { stop };
 }

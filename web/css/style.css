@@ -493,6 +493,11 @@ body.presenting { overflow: hidden; }
   background: var(--white); color: var(--plum); border: 1px solid var(--border);
   border-radius: var(--radius-sm); font-size: 1.4rem; line-height: 1; padding: 8px 14px;
 }
+.fs { display: inline-flex; align-items: center; gap: 12px; }
+.fs .p-icon { white-space: nowrap; }
+.fs .p-icon .fs-text { font-size: 1rem; font-weight: 650; }
+.fs-tip { color: var(--plum-muted); font-size: 0.95rem; }
+:fullscreen .fs-text { display: none; }
 .p-icon:hover:not(:disabled) { background: var(--blue-50); }
 .p-nav .p-icon:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .p-nav .p-icon:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; border-left: 0; }
