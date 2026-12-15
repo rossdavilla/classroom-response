@@ -38,6 +38,7 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 
 - Instructor: `web/js/polls-admin.js` (a "Polls" card on the instructor page). Sessions are per course per local date; questions are multiple choice with up to 10 options; opening one closes any other open question in that session. Live counts come from a Realtime subscription to `responses` (plus `questions` for the session).
 - Student: `web/js/student-polls.js`. Shows open questions in the student's own courses (filtered to courses where they have a roster row), saves answers as option letters, and shows the last question closed today with the correct answer if there is one. Refreshes on Realtime `questions` changes (random 0.15–1.35 s delay to spread a full lecture's requests), when the page becomes visible, and every 20 s as a safety net.
+- Presenting: `web/js/presenter.js`, a full-screen overlay opened by "Open & present" or "Present" on a question. Stages along the bottom: Open (only the number answered shows, out of students who have signed in), Closed, Responses (SVG bar chart; toggle percentages/counts; optional "Show correct answer"). ‹ › or arrow keys move between the session's questions; Esc or × exits. Never shows names. Ross's model was Top Hat's Open → Closed → Responses flow, but the look is Monocle's own.
 - Database: `questions` and `responses` are in the `supabase_realtime` publication; trigger `private.validate_response()` rejects letters beyond a question's options.
 
 ## Notes for later steps

@@ -1,6 +1,7 @@
 // Instructor controls for polls: class sessions, questions, open/close,
 // and live answer counts.
 import { supabase, el, setChildren, showMessage } from './common.js';
+import { present } from './presenter.js';
 
 export const LETTERS = 'ABCDEFGHIJ';
 const MAX_OPTIONS = 10;
@@ -124,7 +125,8 @@ function showSession(course, classSession, area) {
       return;
     }
     list.replaceChildren(...questions.map((q, i) =>
-      questionRow(q, i + 1, keyOf.get(q.id) ?? null, counts.get(q.id) ?? {}, classSession, refresh)));
+      questionRow(q, i + 1, keyOf.get(q.id) ?? null, counts.get(q.id) ?? {}, classSession, refresh,
+        (openOnStart) => present({ course, classSession, questions: state.questions, startIndex: i, openOnStart, onExit: refresh }))));
   }
 
   const scheduleRefresh = () => {
@@ -142,7 +144,7 @@ function showSession(course, classSession, area) {
   refresh();
 }
 
-function questionRow(q, number, correct, counts, classSession, refresh) {
+function questionRow(q, number, correct, counts, classSession, refresh, presentIt) {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const status = q.is_open ? ['Open', 'open'] : q.opened_at ? ['Closed', 'closed'] : ['Not opened yet', 'draft'];
 
@@ -187,8 +189,11 @@ function questionRow(q, number, correct, counts, classSession, refresh) {
       el('span', { class: 'muted', style: 'flex:1' },
         `${total} answer${total === 1 ? '' : 's'}`, correct ? '' : ' · no correct answer (opinion question)'),
       q.is_open
-        ? el('button', { type: 'button', onClick: () => setOpen(false) }, 'Close question')
-        : el('button', { type: 'button', onClick: () => setOpen(true) }, q.opened_at ? 'Reopen' : 'Open question'),
+        ? el('button', { type: 'button', class: 'secondary', onClick: () => setOpen(false) }, 'Close question')
+        : null,
+      q.opened_at || q.is_open
+        ? el('button', { type: 'button', onClick: () => presentIt(false) }, 'Present')
+        : el('button', { type: 'button', onClick: () => presentIt(true) }, 'Open & present'),
       el('button', { type: 'button', class: 'secondary', onClick: remove }, 'Delete')),
   );
 }
