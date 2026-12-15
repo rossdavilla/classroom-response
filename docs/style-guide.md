@@ -33,8 +33,10 @@ Contrast checked: plum on white 15.4:1, on Cool Blue 12.9:1, on Jade 7.4:1,
 on Wasabi 12.5:1; blue-600 on white 5.8:1.
 
 **Charts:** bars `--blue-600` on a `--blue-100` track; the correct answer's bar
-turns `--jade-700` only when "Show correct answer" is on. Word clouds cycle
-plum, blue-600, jade-700, persimmon-700 and `#8A6D1F` (a dark wasabi). Heat
+turns `--jade-700` only when "Show correct answer" is on. Word clouds give each
+word its own color from ten readable hues (`#2F6A9A #B3341A #4F7A3A #7A4E8C
+#C2410C #1F7A7A #A23A72 #4A5FB5 #8A6D1F #9C5BB5`, all 4.5:1 or better on white),
+picked from the word itself so it keeps its color as answers arrive. Heat
 maps run Cool Blue → Wasabi → Persimmon.
 
 ## Type

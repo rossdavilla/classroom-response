@@ -24,7 +24,10 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 
 - Plain HTML + JavaScript modules in `web/`, no build step. supabase-js loads from esm.sh. Settings in `web/js/config.js` (URL + publishable key only).
 - `web/index.html`: student page (email code sign-in, then `link_my_roster()`; asks for a student ID if no automatic match).
-- `web/instructor.html`: instructor page (courses, allowed email domains, Canvas roster import, linked status, unlink). Only accounts in `public.instructors` get past sign-in.
+- `web/instructor.html`: instructor dashboard, laid out like Top Hat's course page (Ross's reference screenshots are in `Reference Images/`, kept out of git because they show real students). `instructor.js` is the shell: sign-in (only accounts in `public.instructors` get past it), a course picker, and three tabs (`#content`, `#gradebook`, `#students`):
+  - `instructor-content.js`: class days as folders with their questions (left), and the selected class day or question (right): present, results, points, correct answer, and every student's answer with a score box.
+  - `instructor-gradebook.js`: one row per student, a column per class day (expand to see its questions), class average, click a score to change it, Download CSV.
+  - `instructor-students.js`: roster, Canvas import, who has signed in, unlink, course settings (name, term, allowed email domains), new course form.
 - `web/js/canvas-csv.js`: reads a Canvas gradebook export; skips "Points Possible" and "Student, Test".
 - Preview locally: `python3 -m http.server 8765 --bind 127.0.0.1 --directory web` (also in `.claude/launch.json` as "web"), then open http://127.0.0.1:8765/.
 - `test-data/fake-canvas-gradebook.csv`: made-up students for testing (includes a row with SIS Login ID `rossdavilla`, so Ross can link as a student in a test course that allows gmail.com).
@@ -36,7 +39,7 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 
 ## Polls (step 3)
 
-- Instructor: `web/js/polls-admin.js` (a "Polls" card on the instructor page). Sessions are per course per local date; questions are multiple choice with up to 10 options; opening one closes any other open question in that session. Live counts come from a Realtime subscription to `responses` (plus `questions` for the session).
+- Instructor: the Content tab. Class days (`class_sessions`, one per course per date, optional `title`) can be set up ahead of time; students see a question only once it's started. Opening a question closes any other open question in that session. Live updates come from a Realtime subscription to `questions` and `responses`.
 - Student: `web/js/student.js` is the app shell: sign-in, roster linking, then **Classroom** and **Gradebook** tabs (bottom tab bar) for one course at a time (chips switch courses). `student-classroom.js` shows the open question (any type) and the questions closed today; it keeps each open question's card in place so a live refresh never wipes what a student is typing. `student-gradebook.js` lists every opened question by class day with the student's answer, participation (answered/asked) and correct answers (closed multiple choice with a key). The shell refreshes the visible tab on Realtime `questions` changes (random 0.15–1.35 s delay to spread a full lecture's requests), when the page becomes visible, and every 20 s as a safety net.
 - Presenting: `web/js/presenter.js`, a full-screen overlay opened by "Present" on a question. A question not yet started shows a Start screen ("Start question" / "Skip"). Stages along the bottom: Open (only the number answered shows, out of students who have signed in), Closed, Responses (SVG bar chart; toggle percentages/counts; optional "Show correct answer"). ‹ › or arrow keys move between the session's questions; Esc or × exits. Never shows names. Ross's model was Top Hat's Open → Closed → Responses flow, but the look is Monocle's own.
 - Database: `questions` and `responses` are in the `supabase_realtime` publication; trigger `private.validate_response()` rejects letters beyond a question's options.
@@ -48,6 +51,13 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 - Shared helpers (type names, icons, word grouping, word cloud, heat map, signed links) are in `web/js/questions.js`.
 - Storage: two private buckets. `question-images/<course_id>/…` (instructor uploads, enrolled students read; 10 MB, images only) and `submissions/<question_id>/<roster_id>/…` (a student uploads only into their own folder while the question is open and reads only their own files; the course's instructor reads and deletes; 20 MB, photos and PDFs). Files are always opened through short-lived signed links. Photos are shrunk on the phone to 2000 px before upload to save storage.
 - Uploaded files are never shown on the projector; the instructor page lists them with names.
+
+## Points
+
+- Each question has `participation_points` (for answering; default 1) and `correctness_points` (added for a correct answer; default 1). Only multiple choice (key letter in `answer_keys`) and word answer (accepted answers, one per line, compared case-insensitively) can have a correct answer; other types earn participation points only.
+- `score_overrides` holds a score the instructor typed for one student on one question; it replaces the calculated score. Students read only their own; tests in `supabase/tests/points.test.sql`.
+- Scores are calculated in the browser (`scoreFor`, `maxPoints` in `questions.js`) by the instructor's Gradebook and the student's Gradebook tab, so changing a question's points updates everyone at once. A question counts once it's closed.
+- Only in-class points are stored (FERPA approval). Never add exam or other grades.
 
 ## Look
 

@@ -1,7 +1,7 @@
 // Student Classroom tab: the question being presented now (any of the five
 // types), and the questions already closed today with how you did.
 import { supabase, el, setChildren, illustration } from './common.js';
-import { LETTERS, TYPES, icon, signedUrl, parseClicks } from './questions.js';
+import { LETTERS, TYPES, icon, signedUrl, parseClicks, isCorrect, hasCorrectAnswer } from './questions.js';
 
 const MAX_UPLOAD_SIDE = 2000; // photos are shrunk to this many pixels on the long side
 
@@ -274,10 +274,10 @@ export function classroomView({ course, container }) {
     let score = null;
     if (mine === null) sub = 'You didn\'t answer this one.';
     else sub = `Your answer: ${describeAnswer(q, mine)}`;
-    if (q.type === 'multiple_choice' && correct && mine !== null) {
-      score = mine === correct
+    if (hasCorrectAnswer(q, correct) && mine !== null) {
+      score = isCorrect(q, mine, correct)
         ? el('span', { class: 'score right' }, '✓ Correct')
-        : el('span', { class: 'score' }, `Correct: ${correct}`);
+        : el('span', { class: 'score' }, `Correct: ${q.type === 'word_answer' ? correct.split('\n')[0] : correct}`);
     } else if (mine !== null) {
       score = el('span', { class: 'score right' }, '✓');
     }

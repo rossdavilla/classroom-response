@@ -30,6 +30,14 @@ const ICON_PATHS = {
   gradebook: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z', 'M5 17a3 3 0 0 1 3-3h11', 'M9 8.5l1.6 1.6L14 7'],
   attendance: ['M5 4h14v16H5z', 'M9 12l2 2 4-4'],
   cloud: ['M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18z', 'M12 16v-6', 'M9.5 12.5 12 10l2.5 2.5'],
+  folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
+  pencil: ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4'],
+  trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 13h10l1-13', 'M9 7V4h6v3'],
+  present: ['M3 4h18v12H3z', 'M12 16v4', 'M8 20h8', 'M10 8l4 2-4 2z'],
+  plus: ['M12 5v14', 'M5 12h14'],
+  search: ['M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z', 'M20 20l-4-4'],
+  download: ['M12 4v11', 'M7.5 10.5 12 15l4.5-4.5', 'M4 15v4h16v-4'],
+  chevron: ['M9 6l6 6-6 6'],
 };
 
 export function icon(name) {
@@ -76,7 +84,14 @@ export async function signedUrl(bucket, path) {
 // ---------------------------------------------------------------------------
 // Word cloud (SVG). Bigger words first, placed along a spiral without overlap.
 // ---------------------------------------------------------------------------
-const CLOUD_COLORS = ['#351E28', '#2F6A9A', '#4F5D45', '#B3341A', '#8A6D1F'];
+// Ten colors from the palette's family, each readable on white (4.5:1 or
+// better). A word keeps the same color as more answers come in.
+const CLOUD_COLORS = ['#2F6A9A', '#B3341A', '#4F7A3A', '#7A4E8C', '#C2410C', '#1F7A7A', '#A23A72', '#4A5FB5', '#8A6D1F', '#9C5BB5'];
+const colorFor = (word) => {
+  let h = 0;
+  for (const ch of word) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return CLOUD_COLORS[h % CLOUD_COLORS.length];
+};
 
 export function wordCloud(words, { width = 1000, height = 520, maxWords = 80 } = {}) {
   const list = words.slice(0, maxWords);
@@ -89,7 +104,7 @@ export function wordCloud(words, { width = 1000, height = 520, maxWords = 80 } =
   const placed = [];
   const overlaps = (r) => placed.some((p) => r.x < p.x + p.w && r.x + r.w > p.x && r.y < p.y + p.h && r.y + r.h > p.y);
 
-  list.forEach((item, i) => {
+  list.forEach((item) => {
     const size = sizeFor(item.count);
     ctx.font = `750 ${size}px -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
     const w = ctx.measureText(item.word).width + 8;
@@ -105,7 +120,7 @@ export function wordCloud(words, { width = 1000, height = 520, maxWords = 80 } =
       placed.push(rect);
       root.append(svg('text', {
         x: cx, y: cy, 'font-size': size.toFixed(1), 'text-anchor': 'middle', 'dominant-baseline': 'central',
-        fill: CLOUD_COLORS[i % CLOUD_COLORS.length],
+        fill: colorFor(item.word),
       }, document.createTextNode(item.word)));
       break;
     }
@@ -169,4 +184,47 @@ export function drawHeatmap(canvas, points, aspect) {
     d[i + 3] = Math.min(220, 70 + v);
   }
   ctx.putImageData(img, 0, 0);
+}
+
+// ---------------------------------------------------------------------------
+// Points. A student earns participation points for answering, plus
+// correctness points if the question has a correct answer and they got it.
+// The instructor's own score for a student (score_overrides) wins.
+// ---------------------------------------------------------------------------
+export function hasCorrectAnswer(q, key) {
+  return !!key && (q.type === 'multiple_choice' || q.type === 'word_answer');
+}
+
+export function isCorrect(q, answer, key) {
+  if (!key || answer === null || answer === undefined) return false;
+  if (q.type === 'multiple_choice') return answer === key;
+  if (q.type === 'word_answer') {
+    return key.split('\n').map(normalizeWord).filter(Boolean).includes(normalizeWord(answer));
+  }
+  return false;
+}
+
+export function maxPoints(q, key) {
+  return Number(q.participation_points ?? 1) + (hasCorrectAnswer(q, key) ? Number(q.correctness_points ?? 0) : 0);
+}
+
+export function scoreFor(q, answer, key, override = null) {
+  if (override !== null && override !== undefined) return Number(override);
+  if (answer === null || answer === undefined) return 0;
+  return Number(q.participation_points ?? 1) + (isCorrect(q, answer, key) ? Number(q.correctness_points ?? 0) : 0);
+}
+
+// 1, 1.5, 2.25 (no trailing zeros).
+export const formatPoints = (n) => String(Math.round(Number(n) * 100) / 100);
+
+// The API returns at most 1000 rows per request; fetch page by page.
+// makeQuery() must return a fresh query each time.
+export async function fetchAll(makeQuery, pageSize = 1000) {
+  const rows = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await makeQuery().range(from, from + pageSize - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < pageSize) return rows;
+  }
 }

@@ -4,9 +4,10 @@
 //   Start      not started yet: the prompt with "Start question" and "Skip"
 //   Open       students answer; only the number answered shows
 //   Closed     answers stop; still no results shown
-//   Responses  results: bar chart (multiple choice, word answer), word cloud,
+//   Responses  closes the question (except discussion) and shows results: bar chart (multiple choice, word answer), word cloud,
 //              replies (discussion), heat map (click on target), file count
-// Arrow keys (or ‹ ›) move between the session's questions; Esc or × exits.
+// Presenting a question that was already asked reopens it. Discussion replies
+// show live while open. Arrow keys (or ‹ ›) move between questions; Esc exits.
 // Student names are never shown here.
 import { supabase, el } from './common.js';
 import { LETTERS, TYPES, svg, icon, wordCounts, wordCloud, parseClicks, drawHeatmap, signedUrl } from './questions.js';
@@ -198,8 +199,8 @@ export function present({ course, classSession, questions, startIndex = 0, onExi
     }
 
     if (q.type === 'discussion') {
-      if (!results) return el('div', { class: 'p-waiting' }, q.is_open ? 'Waiting for responses…' : '');
-      if (!total) return el('div', { class: 'p-waiting' }, 'No replies yet');
+      // Replies appear live as students send them (no need to press Responses).
+      if (!total) return el('div', { class: 'p-waiting' }, q.is_open ? 'Waiting for responses…' : 'No replies yet');
       const sorted = state.responses.slice().sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
       return el('div', { class: 'p-replies' }, sorted.map((r) => el('div', { class: 'p-reply' },
         el('div', { class: 'who' }, 'Student'),
@@ -301,7 +302,12 @@ export function present({ course, classSession, questions, startIndex = 0, onExi
           el('div', { class: 'p-stages' },
             stageButton('open', q.is_open ? 'Open' : 'Reopen', () => { state.showResults = false; if (!q.is_open) setOpen(true); else render(); }),
             stageButton('closed', 'Closed', () => { state.showResults = false; if (q.is_open) setOpen(false); else render(); }),
-            stageButton('responses', 'Responses', () => { state.showResults = true; render(); })),
+            stageButton('responses', 'Responses', () => {
+              state.showResults = true;
+              // Showing results ends the question, except discussions, which
+              // keep collecting replies while they're on screen.
+              if (q.is_open && q.type !== 'discussion') setOpen(false); else render();
+            })),
           el('div', { class: 'p-options-toggles' }, toggles))),
     );
   }
@@ -310,7 +316,9 @@ export function present({ course, classSession, questions, startIndex = 0, onExi
   // if the browser refuses, the overlay still fills the window.
   overlay.requestFullscreen?.().catch(() => {});
   render();
-  refresh();
+  // Presenting a question that was already asked opens it again.
+  const first = current();
+  if (first?.opened_at && !first.is_open) setOpen(true); else refresh();
 
   return { exit };
 }
