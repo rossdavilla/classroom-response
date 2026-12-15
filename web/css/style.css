@@ -509,3 +509,51 @@ body.presenting { overflow: hidden; }
 .p-options-toggles { margin-left: auto; display: flex; gap: 20px; }
 .p-link { background: none; border: 0; color: var(--blue-600); padding: 6px 0; font-size: clamp(0.95rem, 1.1vw, 1.2rem); font-weight: 650; }
 .p-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+
+/* ---------- Attendance ---------- */
+/* Instructor: class-day card */
+.attendance-card { padding: 0; overflow: hidden; }
+.pad-x { padding: 12px 20px; }
+.att-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
+.flag-text { color: var(--wasabi-dark); font-weight: 700; }
+.badge.flagged { background: #FBFCD9; color: var(--wasabi-dark); border-color: var(--wasabi-dark); }
+.badge.absent { background: var(--persimmon-100); color: var(--persimmon-700); border-color: var(--persimmon-100); }
+.attendance-card .toolbar.pad-x { align-items: center; gap: 12px; }
+.att-table td { vertical-align: middle; }
+.att-table .small { color: var(--plum-muted); }
+
+/* Instructor: full-screen code */
+.a-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.2vh; }
+.a-title { font-size: clamp(1.8rem, 3vw, 3.4rem); margin: 0; }
+.a-note { max-width: 760px; margin: 0; color: var(--plum-muted); font-size: clamp(1rem, 1.3vw, 1.5rem); }
+.a-instructions { margin: 0; font-size: clamp(1.4rem, 2.6vw, 3.2rem); }
+.a-code { display: flex; gap: 1.4vw; }
+.a-code span {
+  display: grid; place-items: center; min-width: 1.15em; padding: 0 0.12em;
+  font-size: clamp(5rem, 15vw, 18rem); font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums;
+  background: var(--blue-50); border: 2px solid var(--border); border-radius: var(--radius);
+}
+.a-countdown { width: min(60vw, 760px); height: 12px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.a-countdown-fill { height: 100%; width: 100%; background: var(--jade-700); transition: width 0.2s linear; }
+.a-seconds { color: var(--plum-muted); font-size: clamp(0.95rem, 1.2vw, 1.4rem); font-variant-numeric: tabular-nums; }
+.attendance-screen .p-controls button, .attendance-screen .p-start-actions button { font-size: clamp(0.95rem, 1.2vw, 1.3rem); padding: 10px 22px; }
+.a-area { margin-left: auto; color: var(--plum-muted); font-size: clamp(0.85rem, 1vw, 1.1rem); }
+.a-area.warn { color: var(--persimmon-700); font-weight: 650; }
+.a-pulse { width: 18px; height: 18px; border-radius: 50%; background: var(--blue-600); animation: a-pulse 1.4s ease-out infinite; }
+@keyframes a-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(47, 106, 154, 0.45); }
+  100% { box-shadow: 0 0 0 40px rgba(47, 106, 154, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .a-pulse { animation: none; } .a-countdown-fill { transition: none; } }
+
+/* Student: check-in */
+.code-form { display: flex; gap: 10px; align-items: stretch; }
+.code-form button { margin: 0; flex: none; }
+input[type="text"].code-input {
+  flex: 1; min-width: 0; font-size: 2rem; font-weight: 750; letter-spacing: 0.35em; text-align: center;
+  font-variant-numeric: tabular-nums; padding: 8px 8px 8px calc(8px + 0.35em);
+}
+.fix-box { border: 1px solid var(--wasabi-dark); background: #FBFCD9; border-radius: var(--radius-sm); padding: 12px 14px; margin: 12px 0; }
+.fix-box p { margin: 4px 0 6px; }
+.fix-box ol { margin: 0; padding-left: 1.3em; }
+.fix-box li { margin: 4px 0; }

@@ -166,7 +166,9 @@ async function startApp(session, links) {
     const { data } = await supabase.from('questions')
       .select('id, class_sessions!inner(course_id)')
       .eq('is_open', true).eq('class_sessions.course_id', course.id).limit(1);
-    const dot = (data?.length ?? 0) > 0;
+    const { data: att } = await supabase.from('class_sessions').select('id')
+      .eq('course_id', course.id).not('attendance_opens_at', 'is', null).is('attendance_closes_at', null).limit(1);
+    const dot = (data?.length ?? 0) > 0 || (att?.length ?? 0) > 0;
     if (dot !== classroomDot) { classroomDot = dot; renderChrome(); }
   }
 
@@ -179,6 +181,7 @@ async function startApp(session, links) {
   };
   supabase.channel('student-questions')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'questions' }, refreshSoon)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'class_sessions' }, refreshSoon)
     .subscribe((status) => { if (status === 'SUBSCRIBED') refreshSoon(); });
   setInterval(() => { if (document.visibilityState === 'visible') { view?.refresh?.(); checkForOpen(); } }, SAFETY_REFRESH_MS);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshSoon(); });

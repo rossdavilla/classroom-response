@@ -26,10 +26,10 @@ insert into public.class_sessions (id, course_id, session_date, title) values
 insert into public.questions (id, session_id, prompt, options, is_open, opened_at, closed_at) values
   ('e4000000-0000-0000-0000-000000000001', 'd4000000-0000-0000-0000-000000000001', 'Q', '["A","B"]', false, now(), now());
 
-select is((select participation_points from public.questions where id = 'e4000000-0000-0000-0000-000000000001'), 1.00::numeric(6,2),
-  'Participation points default to 1');
-select is((select correctness_points from public.questions where id = 'e4000000-0000-0000-0000-000000000001'), 1.00::numeric(6,2),
-  'Correctness points default to 1');
+select is((select participation_points from public.questions where id = 'e4000000-0000-0000-0000-000000000001'), 0.50::numeric(6,2),
+  'Participation points default to 0.5');
+select is((select correctness_points from public.questions where id = 'e4000000-0000-0000-0000-000000000001'), 0.50::numeric(6,2),
+  'Correctness points default to 0.5');
 select throws_ok(
   $$update public.questions set participation_points = -1 where id = 'e4000000-0000-0000-0000-000000000001'$$,
   '23514', null, 'Negative points are rejected');

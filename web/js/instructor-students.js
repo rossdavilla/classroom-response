@@ -232,6 +232,7 @@ export function studentsView({ course, container, onCourseChanged }) {
     const campus = el('input', { type: 'text', id: 'edit-campus', value: course.campus, required: true, list: 'campus-list-edit' });
     const term = el('input', { type: 'text', id: 'edit-term', value: course.term, required: true });
     const domains = el('input', { type: 'text', id: 'edit-domains', value: course.email_domains.join(', '), placeholder: 'e.g. ucmerced.edu' });
+    const radius = el('input', { type: 'number', id: 'edit-radius', min: '25', max: '5000', step: '25', required: true, value: String(course.geofence_radius_m ?? 200), class: 'num' });
     return el('form', {
       class: 'card',
       async onSubmit(event) {
@@ -239,6 +240,7 @@ export function studentsView({ course, container, onCourseChanged }) {
         const email_domains = parseDomains(domains.value);
         const { error } = await supabase.from('courses').update({
           name: name.value.trim(), campus: campus.value.trim(), term: term.value.trim(), email_domains,
+          geofence_radius_m: Math.round(Number(radius.value)),
         }).eq('id', course.id);
         if (error) { showMessage(message, error.message, 'error'); return; }
         await onCourseChanged();
@@ -250,10 +252,14 @@ export function studentsView({ course, container, onCourseChanged }) {
         el('div', {}, el('label', { for: 'edit-campus' }, 'Campus'), campus,
           el('datalist', { id: 'campus-list-edit' }, CAMPUSES.map((c) => el('option', { value: c })))),
         el('div', {}, el('label', { for: 'edit-term' }, 'Term'), term),
-        el('div', {}, el('label', { for: 'edit-domains' }, 'Student email domains'), domains)),
+        el('div', {}, el('label', { for: 'edit-domains' }, 'Student email domains'), domains),
+        el('div', {}, el('label', { for: 'edit-radius' }, 'Attendance area (meters around you)'), radius)),
       course.email_domains.length === 0
         ? el('p', { class: 'message error' }, 'No email domains set, so no students can join this course yet.')
         : el('p', { class: 'small' }, `Students with ${course.email_domains.map((d) => '@' + d).join(' or ')} emails can join.`),
+      el('p', { class: 'small' },
+        'When you take attendance, students count as in the room if their phone\'s location circle touches this area around your location. ',
+        'Phones are often off by 50 to 150 m indoors, so keep it wide. A change applies the next time you start attendance.'),
       el('button', { type: 'submit' }, 'Save settings'),
       message,
     );

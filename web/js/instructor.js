@@ -60,7 +60,7 @@ async function signedIn(newSession) {
 async function loadCourses() {
   const { data, error } = await supabase
     .from('courses')
-    .select('id, name, campus, term, email_domains, created_at')
+    .select('id, name, campus, term, email_domains, geofence_radius_m, created_at')
     .order('created_at');
   if (error) throw error;
   courses = data;

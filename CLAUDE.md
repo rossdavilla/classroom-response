@@ -17,6 +17,7 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 - Read-only checks: `supabase db query --remote --read-only "..."`.
 - Security/performance checks: `supabase db advisors --remote`. Known, accepted warnings:
   - `public.rls_auto_enable()` executable by anon/authenticated: Supabase's own event-trigger function behind "Enable RLS on new tables automatically". It returns `event_trigger`, so calling it directly just errors.
+  - `link_my_roster`, `start_attendance`, `stop_attendance`, `attendance_code`, `check_in` are security definer functions signed-in users can call: intended, each checks who is calling.
   - "Multiple permissive policies": each table has one instructor policy and one student policy. Negligible at 120 students.
 - Once real student data is in the project, install Docker and test locally instead.
 
@@ -54,10 +55,19 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 
 ## Points
 
-- Each question has `participation_points` (for answering; default 1) and `correctness_points` (added for a correct answer; default 1). Only multiple choice (key letter in `answer_keys`) and word answer (accepted answers, one per line, compared case-insensitively) can have a correct answer; other types earn participation points only.
+- Each question has `participation_points` (for answering; default 0.5) and `correctness_points` (added for a correct answer; default 0.5). Only multiple choice (key letter in `answer_keys`) and word answer (accepted answers, one per line, compared case-insensitively) can have a correct answer; other types earn participation points only.
 - `score_overrides` holds a score the instructor typed for one student on one question; it replaces the calculated score. Students read only their own; tests in `supabase/tests/points.test.sql`.
 - Scores are calculated in the browser (`scoreFor`, `maxPoints` in `questions.js`) by the instructor's Gradebook and the student's Gradebook tab, so changing a question's points updates everyone at once. A question counts once it's closed.
 - Only in-class points are stored (FERPA approval). Never add exam or other grades.
+
+## Attendance (step 7)
+
+- Decided by Ross (Dec 15, 2026): rotating code + location; a right code with an unconfirmed location still counts as present but is flagged; attendance earns **no points** (shown as days present).
+- The check-in area is centered on the **instructor's** location, read when they start attendance (never a fixed room). Radius is `courses.geofence_radius_m` (default 200, in Course settings), copied to `session_secrets.radius_m` at each start.
+- Open = `class_sessions.attendance_opens_at` set and `attendance_closes_at` null. Start/stop/code go through `start_attendance`, `stop_attendance`, `attendance_code`; students use `check_in` (all security definer). 4-digit code, 30-second windows, current and previous code accepted; 10 wrong codes per class day locks that student (`private.check_in_attempts`).
+- Verified when `distance - student accuracy - instructor accuracy (max 150 m) <= radius`; a reading less precise than 1 km never verifies. `location_status`: `verified`, `unverified` (outside or too imprecise), `failed` (no location), `manual` (marked by the instructor).
+- `check_in` never stores a student's coordinates, only distance and accuracy (`attendance.lat/lng` stay empty). Keep it that way.
+- Web: `attendance-screen.js` (projector code), `attendanceCard` in `instructor-content.js` (who checked in, mark present/absent), `attendanceCard` in `student-classroom.js` (check-in), `location.js` (best reading in up to 10 s, device detection, fix-it steps; reuse it for the step 6 setup page).
 
 ## Look
 

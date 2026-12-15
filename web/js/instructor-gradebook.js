@@ -2,7 +2,8 @@
 // student, one column per class day (click a day to see its questions), the
 // class average on top. Click a question's score to change it by hand.
 // Only in-class points live here (answering + correct answers); the FERPA
-// approval depends on storing no other grades.
+// approval depends on storing no other grades. Attendance shows as days
+// present and earns no points.
 import { supabase, el, setChildren, showMessage } from './common.js';
 import { TYPES, icon, fetchAll, maxPoints, scoreFor, formatPoints } from './questions.js';
 import { dayLabel } from './instructor-content.js';
@@ -15,6 +16,7 @@ export function gradebookView({ course, container }) {
   const state = {
     sessions: [], questions: [], roster: [],
     keys: new Map(), answers: new Map(), overrides: new Map(), // answers/overrides keyed `${qid}|${studentId}`
+    attendance: new Map(), // `${sessionId}|${studentId}` -> location_status
     expanded: new Set(), search: '', sort: { col: 'name', dir: 1 }, loaded: false,
   };
   const k = (qid, sid) => `${qid}|${sid}`;
@@ -36,13 +38,14 @@ export function gradebookView({ course, container }) {
     el('p', { class: 'small' },
       'Each question is worth its points for answering, plus its points for a correct answer when it has one. ',
       'Open questions count once they close. Click a score to change it; clear it to go back to the automatic score. ',
+      'Attendance shows days present (⚑ = location not confirmed, still present) and adds no points. ',
       'Only in-class points are kept here; exams and other grades stay in Canvas.')));
 
   // ---------------------------------------------------------------- loading
   async function load() {
     try {
       const [s, r] = await Promise.all([
-        supabase.from('class_sessions').select('id, session_date, title').eq('course_id', course.id)
+        supabase.from('class_sessions').select('id, session_date, title, attendance_opens_at').eq('course_id', course.id)
           .order('session_date', { ascending: false }),
         supabase.from('roster').select('id, name, canvas_user_id, sis_user_id, sis_login_id, section').eq('course_id', course.id).order('name'),
       ]);
@@ -71,12 +74,16 @@ export function gradebookView({ course, container }) {
         for (const x of rb) answers.set(k(x.question_id, x.student_id), '');
         for (const x of oo.data) overrides.set(k(x.question_id, x.student_id), Number(x.points));
       }
+      const att = await fetchAll(() => supabase.from('attendance')
+        .select('session_id, student_id, location_status, class_sessions!inner(course_id)')
+        .eq('class_sessions.course_id', course.id));
+      const attendance = new Map(att.map((a) => [k(a.session_id, a.student_id), a.location_status]));
       if (stopped) return;
       const asked = new Set(questions.map((q) => q.session_id));
       Object.assign(state, {
-        sessions: s.data.filter((x) => asked.has(x.id)),
+        sessions: s.data.filter((x) => asked.has(x.id) || x.attendance_opens_at),
         questions: questions.map(({ class_sessions: _, ...q }) => q),
-        roster: r.data, keys, answers, overrides,
+        roster: r.data, keys, answers, overrides, attendance,
       });
       if (!state.loaded && state.sessions[0]) state.expanded.add(state.sessions[0].id);
       state.loaded = true;
@@ -105,19 +112,31 @@ export function gradebookView({ course, container }) {
     return { got, max };
   }
 
-  // Columns, left to right: total, then each class day (newest first), with
-  // the day's questions after it when the day is expanded.
+  // Attendance: days it was taken, and whether a student was there.
+  const attDays = () => state.sessions.filter((s) => s.attendance_opens_at);
+  const attStatus = (sessionId, sid) => state.attendance.get(k(sessionId, sid)) ?? null;
+
+  // Columns, left to right: total, attendance, then each class day (newest
+  // first), with the day's attendance and questions after it when expanded.
   function columns() {
-    const cols = [{ kind: 'total', id: 'total', qs: state.questions }];
+    const cols = [{ kind: 'total', id: 'total', qs: state.questions }, { kind: 'att', id: 'att' }];
     for (const s of state.sessions) {
       const qs = questionsOf(s.id);
       cols.push({ kind: 'day', id: s.id, s, qs });
-      if (state.expanded.has(s.id)) qs.forEach((q, i) => cols.push({ kind: 'q', id: q.id, q, n: i + 1, s }));
+      if (state.expanded.has(s.id)) {
+        if (s.attendance_opens_at) cols.push({ kind: 'dayatt', id: `att-${s.id}`, s });
+        qs.forEach((q, i) => cols.push({ kind: 'q', id: q.id, q, n: i + 1, s }));
+      }
     }
     return cols;
   }
   function cellValue(col, sid) {
     if (col.kind === 'q') return counted(col.q) ? { got: qScore(col.q, sid), max: qMax(col.q) } : null;
+    if (col.kind === 'att') {
+      const days = attDays();
+      return days.length ? { got: days.filter((s) => attStatus(s.id, sid)).length, max: days.length } : null;
+    }
+    if (col.kind === 'dayatt') return { got: attStatus(col.s.id, sid) ? 1 : 0, max: 1 };
     return sum(col.qs, sid);
   }
 
@@ -146,14 +165,15 @@ export function gradebookView({ course, container }) {
     setChildren(summary,
       el('div', {}, 'Class average: ', el('strong', {},
         totalAvg && totalAvg.max ? `${formatPoints(totalAvg.got)} / ${formatPoints(totalAvg.max)}` : '—')),
-      el('div', { class: 'muted' }, `Based on ${graded.length} closed question${graded.length === 1 ? '' : 's'} · ${roster.length} students`));
+      el('div', { class: 'muted' }, `Based on ${graded.length} closed question${graded.length === 1 ? '' : 's'} · ${roster.length} students`,
+        attDays().length ? ` · attendance taken ${attDays().length} day${attDays().length === 1 ? '' : 's'}` : ''));
 
     if (!roster.length) {
       setChildren(tableSlot, el('p', { class: 'muted pad' }, 'No students on the roster yet. Import them on the Students tab.'));
       return;
     }
-    if (!state.questions.length) {
-      setChildren(tableSlot, el('p', { class: 'muted pad' }, 'No questions asked yet. Scores show up here once you start questions in class.'));
+    if (!state.sessions.length) {
+      setChildren(tableSlot, el('p', { class: 'muted pad' }, 'No questions asked yet. Scores show up here once you start questions or take attendance in class.'));
       return;
     }
 
@@ -177,17 +197,21 @@ export function gradebookView({ course, container }) {
     const head1 = el('tr', {},
       el('th', { class: 'sticky-col name-col', rowspan: '2' }, sortButton('name', 'Student name')),
       el('th', { class: 'group total-col', rowspan: '2' }, sortButton('total', 'Total')),
+      el('th', { class: 'group att-col', rowspan: '2' }, sortButton('att', 'Attendance')),
       state.sessions.map((s) => {
         const open = state.expanded.has(s.id);
-        return el('th', { class: `group${open ? ' open' : ''}`, colspan: String(open ? questionsOf(s.id).length + 1 : 1) },
+        const span = open ? questionsOf(s.id).length + 1 + (s.attendance_opens_at ? 1 : 0) : 1;
+        return el('th', { class: `group${open ? ' open' : ''}`, colspan: String(span) },
           el('button', {
             type: 'button', class: `twisty-label${open ? ' open' : ''}`, 'aria-expanded': String(open),
             onClick() { if (open) state.expanded.delete(s.id); else state.expanded.add(s.id); draw(); },
           }, el('span', { class: 'twisty-icon' }, icon('chevron')), el('span', { class: 'tree-icon' }, icon('folder')),
           `${dayLabel(s.session_date)}${s.title ? `: ${s.title}` : ''}`));
       }));
-    const head2 = el('tr', {}, cols.slice(1).map((c) => (c.kind === 'day'
+    const head2 = el('tr', {}, cols.slice(2).map((c) => (c.kind === 'day'
       ? el('th', { class: 'sub day-col' }, sortButton(c.id, 'Day total'))
+      : c.kind === 'dayatt'
+      ? el('th', { class: 'sub q-col' }, sortButton(c.id, 'Attendance', el('span', { class: 'q-icon' }, icon('attendance'))))
       : el('th', { class: 'sub q-col', title: c.q.prompt },
           sortButton(c.id, `${c.n}. ${c.q.prompt}`, el('span', { class: 'q-icon' }, icon(TYPES[c.q.type]?.icon ?? 'list'))),
           c.q.is_open ? el('span', { class: 'live-dot', title: 'Open now' }) : null))));
@@ -198,6 +222,11 @@ export function gradebookView({ course, container }) {
         const a = avgOf(c);
         if (!a || !a.max) return el('td', { class: `num ${c.kind}-cell` }, el('span', { class: 'muted' }, c.kind === 'q' && c.q.is_open ? 'Open' : '—'));
         const pct = Math.round((a.got / a.max) * 100);
+        if (c.kind === 'dayatt') {
+          return el('td', { class: 'num q-cell' },
+            el('div', {}, el('strong', {}, String(roster.filter((r) => attStatus(c.s.id, r.id)).length)), el('span', { class: 'muted' }, ' here')),
+            el('div', { class: `meter${pct < 60 ? ' low' : ''}` }, el('span', { style: `width:${pct}%` })));
+        }
         return el('td', { class: `num ${c.kind}-cell` },
           el('div', {}, el('strong', {}, formatPoints(a.got)), el('span', { class: 'muted' }, ` / ${formatPoints(a.max)}`)),
           el('div', { class: `meter${pct < 60 ? ' low' : ''}` }, el('span', { style: `width:${pct}%` })));
@@ -208,6 +237,7 @@ export function gradebookView({ course, container }) {
       cols.map((c) => {
         const v = cellValue(c, r.id);
         if (c.kind === 'q') return questionCell(c.q, r, v);
+        if (c.kind === 'dayatt') return attendanceCell(c.s, r);
         if (!v || !v.max) return el('td', { class: `num ${c.kind}-cell` }, el('span', { class: 'muted' }, '—'));
         const pct = Math.round((v.got / v.max) * 100);
         return el('td', { class: `num ${c.kind}-cell${v.got === 0 ? ' zero' : ''}` },
@@ -223,6 +253,16 @@ export function gradebookView({ course, container }) {
     setChildren(tableSlot, scroller, rows.length ? null : el('p', { class: 'muted pad' }, 'No students match.'));
     scroller.scrollLeft = scrollLeft;
     scroller.scrollTop = scrollTop;
+  }
+
+  function attendanceCell(s, r) {
+    const status = attStatus(s.id, r.id);
+    if (!status) return el('td', { class: 'num q-cell zero', title: `${r.name}: absent` }, el('span', { class: 'muted' }, 'Absent'));
+    const flagged = status === 'unverified' || status === 'failed';
+    return el('td', {
+      class: 'num q-cell',
+      title: `${r.name}: present${flagged ? ', location not confirmed' : status === 'manual' ? ', marked by you' : ''}. Change it on the Content tab.`,
+    }, flagged ? el('span', { class: 'flag-text' }, '⚑') : '✓');
   }
 
   function questionCell(q, r, v) {
@@ -293,12 +333,14 @@ export function gradebookView({ course, container }) {
         const { max } = sum(questionsOf(s.id), null);
         return `${s.session_date}${s.title ? ` ${s.title}` : ''} (out of ${formatPoints(max)})`;
       }),
-      `Total (out of ${formatPoints(sum(state.questions, null).max)})`];
+      `Total (out of ${formatPoints(sum(state.questions, null).max)})`,
+      ...(attDays().length ? [`Attendance (days present out of ${attDays().length})`] : [])];
     const lines = [header.map(cell).join(',')];
     for (const r of state.roster) {
       lines.push([r.name, r.canvas_user_id, r.sis_user_id, r.sis_login_id, r.section,
         ...days.map((s) => formatPoints(sum(questionsOf(s.id), r.id).got)),
-        formatPoints(sum(state.questions, r.id).got)].map(cell).join(','));
+        formatPoints(sum(state.questions, r.id).got),
+        ...(attDays().length ? [cellValue({ kind: 'att' }, r.id).got] : [])].map(cell).join(','));
     }
     const blob = new Blob([`${lines.join('\r\n')}\r\n`], { type: 'text/csv' });
     const a = el('a', {

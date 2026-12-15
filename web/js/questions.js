@@ -205,13 +205,13 @@ export function isCorrect(q, answer, key) {
 }
 
 export function maxPoints(q, key) {
-  return Number(q.participation_points ?? 1) + (hasCorrectAnswer(q, key) ? Number(q.correctness_points ?? 0) : 0);
+  return Number(q.participation_points ?? 0.5) + (hasCorrectAnswer(q, key) ? Number(q.correctness_points ?? 0) : 0);
 }
 
 export function scoreFor(q, answer, key, override = null) {
   if (override !== null && override !== undefined) return Number(override);
   if (answer === null || answer === undefined) return 0;
-  return Number(q.participation_points ?? 1) + (isCorrect(q, answer, key) ? Number(q.correctness_points ?? 0) : 0);
+  return Number(q.participation_points ?? 0.5) + (isCorrect(q, answer, key) ? Number(q.correctness_points ?? 0) : 0);
 }
 
 // 1, 1.5, 2.25 (no trailing zeros).

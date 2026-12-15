@@ -6,6 +6,8 @@
 // Questions and answers update live through Realtime.
 import { supabase, el, setChildren, showMessage, illustration } from './common.js';
 import { present } from './presenter.js';
+import { takeAttendance } from './attendance-screen.js';
+import { formatDistance, IMPRECISE_M } from './location.js';
 import {
   LETTERS, TYPES, icon, wordCounts, parseClicks, signedUrl, fetchAll,
   hasCorrectAnswer, isCorrect, maxPoints, scoreFor, formatPoints,
@@ -51,6 +53,27 @@ async function removeFiles(questions, responses) {
   }
 }
 
+export const attendanceOpen = (s) => !!s?.attendance_opens_at && !s.attendance_closes_at;
+export const isFlagged = (row) => row?.location_status === 'unverified' || row?.location_status === 'failed';
+
+const ERROR_TEXT = { 1: 'location blocked on the phone', 2: 'location turned off', 3: 'phone took too long' };
+
+function statusBadge(row) {
+  if (!row) return el('span', { class: 'badge absent' }, 'Absent');
+  if (row.location_status === 'manual') return el('span', { class: 'badge correct' }, 'Present (marked by you)');
+  if (row.location_status === 'verified') return el('span', { class: 'badge correct' }, 'Present');
+  return el('span', { class: 'badge flagged', title: 'Counts as present; location not confirmed' }, '⚑ Present, flagged');
+}
+
+function locationText(row, radius) {
+  if (row.location_status === 'manual') return '';
+  if (row.location_status === 'failed') return `No location: ${ERROR_TEXT[row.error_code] ?? 'none sent'}`;
+  if (row.accuracy_m > IMPRECISE_M) return `Approximate only (±${formatDistance(row.accuracy_m)}): Precise Location off`;
+  if (row.distance_m === null || row.distance_m === undefined) return 'No class location to compare with';
+  const text = `${formatDistance(row.distance_m)} from you, ±${formatDistance(row.accuracy_m)}`;
+  return row.location_status === 'unverified' && radius ? `${text} (area: ${formatDistance(radius)})` : text;
+}
+
 export function contentView({ course, container }) {
   let stopped = false;
   const state = {
@@ -92,7 +115,7 @@ export function contentView({ course, container }) {
     let sessions;
     let questions;
     try {
-      const s = await supabase.from('class_sessions').select('id, session_date, title, created_at')
+      const s = await supabase.from('class_sessions').select('id, session_date, title, created_at, attendance_opens_at, attendance_closes_at')
         .eq('course_id', course.id)
         .order('session_date', { ascending: false }).order('created_at', { ascending: false });
       if (s.error) throw s.error;
@@ -144,6 +167,8 @@ export function contentView({ course, container }) {
   const channel = supabase.channel(`instructor-content-${course.id}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'questions' }, () => schedule('tree'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'responses' }, () => schedule('detail'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'class_sessions', filter: `course_id=eq.${course.id}` }, () => schedule('tree'))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, () => schedule('detail'))
     .subscribe();
 
   // ------------------------------------------------------------------- tree
@@ -178,7 +203,8 @@ export function contentView({ course, container }) {
           el('span', { class: 'tree-text' },
             el('span', { class: 'tree-title' }, sessionName(s)),
             el('span', { class: 'tree-sub' }, s.session_date === today() ? 'Today · ' : '', plural(qs.length, 'question'))),
-          qs.some((q) => q.is_open) ? el('span', { class: 'live-dot', title: 'A question is open' }) : null)),
+          qs.some((q) => q.is_open) || attendanceOpen(s)
+            ? el('span', { class: 'live-dot', title: attendanceOpen(s) ? 'Attendance is open' : 'A question is open' }) : null)),
         open ? el('div', { class: 'tree-children' }, shown.map((q) => el('button', {
           type: 'button',
           class: `tree-row question${sel.kind === 'question' && sel.id === q.id ? ' selected' : ''}${q.opened_at ? '' : ' draft'}`,
@@ -256,7 +282,8 @@ export function contentView({ course, container }) {
     const head = el('div');
     const list = el('div', { class: 'card flush' });
     const form = addQuestionForm(sessionId);
-    setChildren(detailPane, head, list, form);
+    const attendance = attendanceCard(sessionId);
+    setChildren(detailPane, head, attendance.node, list, form);
 
     async function reload() {
       const ids = questionsOf(sessionId).map((q) => q.id);
@@ -271,6 +298,7 @@ export function contentView({ course, container }) {
           keys = new Map((k.data ?? []).map((x) => [x.question_id, x.correct_answer]));
         } catch { /* counts stay as they were */ }
       }
+      await attendance.reload();
       if (!stopped) update();
     }
 
@@ -279,6 +307,7 @@ export function contentView({ course, container }) {
       if (!s) return;
       if (!editing) drawHead(s);
       drawList(s);
+      attendance.update();
     }
 
     function drawHead(s) {
@@ -374,6 +403,122 @@ export function contentView({ course, container }) {
     update();
     reload();
     return { update, reload, stop() {} };
+  }
+
+  // ------------------------------------------------------------- attendance
+  function attendanceCard(sessionId) {
+    let rows = new Map(); // student_id -> attendance row
+    let radius = null;
+    let filter = 'all';
+    let showList = false;
+    const node = el('div', { class: 'card attendance-card' });
+
+    async function reload() {
+      const [a, sec] = await Promise.all([
+        supabase.from('attendance')
+          .select('student_id, checked_in_at, location_status, accuracy_m, distance_m, error_code, device, browser')
+          .eq('session_id', sessionId),
+        supabase.from('session_secrets').select('radius_m').eq('session_id', sessionId).maybeSingle(),
+      ]);
+      if (a.error) return;
+      rows = new Map(a.data.map((r) => [r.student_id, r]));
+      radius = sec.data?.radius_m ?? null;
+    }
+
+    function open() {
+      const s = sById(sessionId);
+      takeAttendance({
+        course, classSession: s, alreadyOpen: attendanceOpen(s),
+        onExit: async () => { await loadTree(); detail?.reload(); },
+      });
+    }
+
+    async function close() {
+      const { error } = await supabase.rpc('stop_attendance', { p_session_id: sessionId });
+      if (error) alert(error.message);
+      await loadTree();
+    }
+
+    async function mark(student, present) {
+      const { error } = present
+        ? await supabase.from('attendance').insert({ session_id: sessionId, student_id: student.id, location_status: 'manual' })
+        : await supabase.from('attendance').delete().eq('session_id', sessionId).eq('student_id', student.id);
+      if (error && error.code !== '23505') { alert(error.message); return; }
+      await reload();
+      update();
+    }
+
+    function update() {
+      const s = sById(sessionId);
+      if (!s) return;
+      const taken = !!s.attendance_opens_at;
+      const isOpen = attendanceOpen(s);
+      const present = state.roster.filter((r) => rows.has(r.id));
+      const flagged = present.filter((r) => isFlagged(rows.get(r.id)));
+      const absent = state.roster.length - present.length;
+
+      let summary;
+      let actions;
+      if (!taken) {
+        summary = el('p', { class: 'muted' }, 'Not taken yet. Students type a code from the screen, and their phones check that they\'re near you.');
+        actions = [el('button', { type: 'button', onClick: open }, icon('present'), 'Take attendance')];
+      } else {
+        summary = el('p', { class: 'att-summary' },
+          isOpen ? el('span', { class: 'badge open' }, 'Open') : null,
+          el('strong', {}, `${present.length} present`),
+          flagged.length ? el('span', { class: 'flag-text' }, ` (${flagged.length} flagged)`) : null,
+          ` · ${absent} absent`);
+        actions = isOpen
+          ? [el('button', { type: 'button', onClick: open }, icon('present'), 'Show code'),
+             el('button', { type: 'button', class: 'secondary', onClick: close }, 'Close attendance')]
+          : [el('button', { type: 'button', class: 'secondary', onClick: open }, 'Take attendance again')];
+      }
+
+      const filterSelect = el('select', {
+        class: 'compact', 'aria-label': 'Show',
+        onChange: (e) => { filter = e.target.value; update(); },
+      }, [['all', 'All students'], ['present', 'Present'], ['flagged', 'Flagged'], ['absent', 'Absent']]
+        .map(([v, label]) => el('option', { value: v, selected: filter === v }, label)));
+
+      const shown = state.roster.filter((r) => {
+        const row = rows.get(r.id);
+        if (filter === 'present') return !!row;
+        if (filter === 'flagged') return row && isFlagged(row);
+        if (filter === 'absent') return !row;
+        return true;
+      });
+
+      setChildren(node,
+        el('div', { class: 'card-head' },
+          el('h3', {}, 'Attendance'),
+          el('div', { class: 'toolbar' }, actions)),
+        el('div', { class: 'pad-x' }, summary,
+          taken && state.roster.length
+            ? el('button', { type: 'button', class: 'link', 'aria-expanded': String(showList), onClick: () => { showList = !showList; update(); } },
+                showList ? 'Hide students ▴' : 'See who checked in ▾')
+            : null),
+        taken && showList ? el('div', {},
+          el('div', { class: 'toolbar pad-x' }, filterSelect,
+            el('span', { class: 'small' }, 'Flagged students count as present. Their location couldn\'t be confirmed, so check whether the same names come up every week.')),
+          el('table', { class: 'grade-table att-table' },
+            el('thead', {}, el('tr', {},
+              el('th', {}, 'Student'), el('th', {}, 'Status'), el('th', {}, 'Checked in'),
+              el('th', {}, 'Location'), el('th', {}, 'Phone'), el('th', {}, ''))),
+            el('tbody', {}, shown.map((r) => {
+              const row = rows.get(r.id);
+              return el('tr', {},
+                el('td', {}, r.name),
+                el('td', {}, statusBadge(row)),
+                el('td', {}, row ? new Date(row.checked_in_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '—'),
+                el('td', { class: 'small' }, row ? locationText(row, radius) : ''),
+                el('td', { class: 'small' }, row ? [row.device, row.browser].filter(Boolean).join(' · ') : ''),
+                el('td', {}, row
+                  ? el('button', { type: 'button', class: 'quiet small-button', onClick: () => mark(r, false) }, 'Mark absent')
+                  : el('button', { type: 'button', class: 'secondary small-button', onClick: () => mark(r, true) }, 'Mark present')));
+            })))) : null);
+    }
+
+    return { node, reload, update };
   }
 
   function presentFrom(classSession, questionId) {
@@ -771,8 +916,8 @@ export function contentView({ course, container }) {
     const accepted = el('textarea', { id: 'q-accepted', rows: '2', placeholder: 'One accepted answer per line (optional)' });
     const image = el('input', { type: 'file', id: 'q-image', accept: 'image/png,image/jpeg,image/webp,image/gif' });
     const clicks = el('select', { id: 'q-clicks', class: 'compact' }, [1, 2, 3, 4, 5].map((n) => el('option', { value: String(n) }, plural(n, 'tap'))));
-    const part = el('input', { type: 'number', id: 'q-part', min: '0', step: '0.5', value: '1', class: 'num' });
-    const corr = el('input', { type: 'number', id: 'q-corr', min: '0', step: '0.5', value: '1', class: 'num' });
+    const part = el('input', { type: 'number', id: 'q-part', min: '0', step: '0.5', value: '0.5', class: 'num' });
+    const corr = el('input', { type: 'number', id: 'q-corr', min: '0', step: '0.5', value: '0.5', class: 'num' });
     const picker = el('div', { class: 'type-picker', role: 'group', 'aria-label': 'Question type' });
     const fields = el('div');
     const pointsRow = el('div', { class: 'points-grid' });
