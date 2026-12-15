@@ -37,9 +37,22 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 ## Polls (step 3)
 
 - Instructor: `web/js/polls-admin.js` (a "Polls" card on the instructor page). Sessions are per course per local date; questions are multiple choice with up to 10 options; opening one closes any other open question in that session. Live counts come from a Realtime subscription to `responses` (plus `questions` for the session).
-- Student: `web/js/student-polls.js`. Shows open questions in the student's own courses (filtered to courses where they have a roster row), saves answers as option letters, and shows the last question closed today with the correct answer if there is one. Refreshes on Realtime `questions` changes (random 0.15–1.35 s delay to spread a full lecture's requests), when the page becomes visible, and every 20 s as a safety net.
-- Presenting: `web/js/presenter.js`, a full-screen overlay opened by "Open & present" or "Present" on a question. Stages along the bottom: Open (only the number answered shows, out of students who have signed in), Closed, Responses (SVG bar chart; toggle percentages/counts; optional "Show correct answer"). ‹ › or arrow keys move between the session's questions; Esc or × exits. Never shows names. Ross's model was Top Hat's Open → Closed → Responses flow, but the look is Monocle's own.
+- Student: `web/js/student.js` is the app shell: sign-in, roster linking, then **Classroom** and **Gradebook** tabs (bottom tab bar) for one course at a time (chips switch courses). `student-classroom.js` shows the open question (any type) and the questions closed today; it keeps each open question's card in place so a live refresh never wipes what a student is typing. `student-gradebook.js` lists every opened question by class day with the student's answer, participation (answered/asked) and correct answers (closed multiple choice with a key). The shell refreshes the visible tab on Realtime `questions` changes (random 0.15–1.35 s delay to spread a full lecture's requests), when the page becomes visible, and every 20 s as a safety net.
+- Presenting: `web/js/presenter.js`, a full-screen overlay opened by "Present" on a question. A question not yet started shows a Start screen ("Start question" / "Skip"). Stages along the bottom: Open (only the number answered shows, out of students who have signed in), Closed, Responses (SVG bar chart; toggle percentages/counts; optional "Show correct answer"). ‹ › or arrow keys move between the session's questions; Esc or × exits. Never shows names. Ross's model was Top Hat's Open → Closed → Responses flow, but the look is Monocle's own.
 - Database: `questions` and `responses` are in the `supabase_realtime` publication; trigger `private.validate_response()` rejects letters beyond a question's options.
+
+## Question types
+
+- `multiple_choice` (letters A–J; optional key in `answer_keys`), `word_answer` (1–60 characters, trimmed; results grouped case-insensitively as a ranked list or word cloud), `discussion` (1–1000 characters; projector shows replies newest first as "Student"), `click_target` (`questions.image_path` + `max_clicks` 1–5; answer is JSON `[[x,y],...]` with 0–1 fractions; results as a heat map), `file_upload` (answer is the file's path).
+- `private.validate_response()` checks every answer by type, including that a file path is in the student's own folder.
+- Shared helpers (type names, icons, word grouping, word cloud, heat map, signed links) are in `web/js/questions.js`.
+- Storage: two private buckets. `question-images/<course_id>/…` (instructor uploads, enrolled students read; 10 MB, images only) and `submissions/<question_id>/<roster_id>/…` (a student uploads only into their own folder while the question is open and reads only their own files; the course's instructor reads and deletes; 20 MB, photos and PDFs). Files are always opened through short-lived signed links. Photos are shrunk on the phone to 2000 px before upload to save storage.
+- Uploaded files are never shown on the projector; the instructor page lists them with names.
+
+## Look
+
+- Palette, type and component rules: `docs/style-guide.md` (Pinterest Palette 2026, led by Cool Blue + Jade with Plum Noir text and buttons). CSS variables at the top of `web/css/style.css`.
+- Illustrations: `web/img/*.png` (560 px, shrunk), made with ChatGPT using `docs/image-prompts.md`; full-size originals in `design/illustrations/` (not in git). `illustration(name)` in `common.js` hides an image that's missing. Logo: `web/img/monocle.svg`.
 
 ## Notes for later steps
 

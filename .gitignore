@@ -12,3 +12,9 @@ supabase/.temp
 
 # Node
 node_modules/
+
+# Full-size illustration originals (the site uses shrunk copies in web/img)
+design/illustrations/
+
+# Top Hat reference screenshots (include real student replies; keep private)
+Reference Images/

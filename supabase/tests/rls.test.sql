@@ -59,7 +59,7 @@ insert into public.attendance (session_id, student_id, location_status) values
   ('d0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000002', 'unverified');
 
 -- Triggers did their jobs
-select is((select count(*) from public.session_secrets), 2::bigint,
+select is((select count(*) from public.session_secrets where session_id::text like 'd0000000-%'), 2::bigint,
   'A code seed is created for each class session');
 select isnt((select opened_at from public.questions where id = 'e0000000-0000-0000-0000-000000000001'), null,
   'Opening a question stamps opened_at');
@@ -221,7 +221,7 @@ reset role;
 select is((select auth_user_id from public.roster where id = 'a0000000-0000-0000-0000-000000000002'),
   '00000000-0000-0000-0000-000000000002'::uuid,
   'Student could not link themselves to another student''s roster row');
-select is((select count(*) from public.questions), 4::bigint,
+select is((select count(*) from public.questions where id::text like 'e0000000-%'), 4::bigint,
   'Student could not delete questions');
 
 select * from finish();

@@ -36,6 +36,22 @@ export function setChildren(node, ...children) {
   node.replaceChildren(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
 }
 
+// Monocle logo + wordmark.
+export function brand(suffix = '') {
+  return el('span', { class: 'brand' },
+    el('img', { src: '/img/monocle.svg', alt: '', width: '30', height: '30' }),
+    'Monocle', suffix ? el('span', { class: 'muted', style: 'font-weight:600' }, ` ${suffix}`) : null);
+}
+
+// A spot illustration from web/img (see docs/style-guide.md). Hidden if the
+// file is missing, so a page never shows a broken image.
+export function illustration(name, className = '') {
+  return el('img', {
+    src: `/img/${name}.png`, alt: '', class: className, width: '220', height: '220', loading: 'lazy',
+    onError: (e) => { e.target.style.display = 'none'; },
+  });
+}
+
 export function showMessage(container, text, kind = 'info') {
   container.replaceChildren(el('p', { class: `message ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, text));
 }
@@ -56,7 +72,7 @@ export function friendlyAuthError(error) {
 }
 
 // Sign-in with a one-time code sent by email. Calls onSignedIn(session) when done.
-export function renderLogin(container, { heading, intro, onSignedIn }) {
+export function renderLogin(container, { heading, intro, onSignedIn, art = null }) {
   const message = el('div', { class: 'message-slot' });
 
   function emailStep(prefill = '') {
@@ -86,6 +102,8 @@ export function renderLogin(container, { heading, intro, onSignedIn }) {
         codeStep(email);
       },
     },
+      el('div', { class: 'login-brand' }, brand()),
+      art ? illustration(art, 'login-art') : null,
       el('h1', {}, heading),
       intro ? el('p', {}, intro) : null,
       el('label', { for: 'email' }, 'Your school email address'),
@@ -137,6 +155,7 @@ export function renderLogin(container, { heading, intro, onSignedIn }) {
         onSignedIn(data.session);
       },
     },
+      el('div', { class: 'login-brand' }, brand()),
       el('h1', {}, 'Check your email'),
       el('p', {}, 'We sent a code to ', el('strong', {}, email),
         '. It can take a minute to arrive. If you don\'t see it, check your spam or junk folder.'),

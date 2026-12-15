@@ -1,4 +1,4 @@
-import { supabase, el, setChildren, showMessage, renderLogin, signOut } from './common.js';
+import { supabase, el, setChildren, showMessage, renderLogin, signOut, brand } from './common.js';
 import { parseCanvasGradebook } from './canvas-csv.js';
 import { pollsCard } from './polls-admin.js';
 
@@ -16,7 +16,7 @@ async function start() {
   } else {
     app.classList.replace('wide', 'narrow');
     renderLogin(app, {
-      heading: 'Monocle instructor sign-in',
+      heading: 'Instructor sign-in',
       intro: 'We\'ll email you a code; no password needed.',
       onSignedIn: signedIn,
     });
@@ -65,10 +65,10 @@ function parseDomains(text) {
 function render() {
   const course = courses.find((c) => c.id === selectedId) ?? null;
   setChildren(app,
-    el('div', { class: 'card toolbar' },
-      el('h1', { style: 'margin:0;flex:1' }, 'Monocle · Instructor'),
+    el('div', { class: 'topbar' },
+      brand('Instructor'),
       el('span', { class: 'muted' }, session.user.email),
-      el('button', { type: 'button', class: 'secondary', onClick: signOut }, 'Sign out')),
+      el('button', { type: 'button', class: 'secondary small-button', onClick: signOut }, 'Sign out')),
     coursesCard(),
     course ? pollsCard(course) : null,
     course ? courseCard(course) : null,
