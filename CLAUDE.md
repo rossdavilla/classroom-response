@@ -34,6 +34,12 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 
 `public.link_my_roster(p_student_id)` links the signed-in user to unclaimed roster rows in courses whose `email_domains` include the user's email domain, when the SIS Login ID equals the email or its username, or the typed student ID equals the SIS User ID. One row per course per user; claimed rows are never reassigned (instructor can unlink); 5 wrong IDs per hour per user, logged in `private.link_attempts`.
 
+## Polls (step 3)
+
+- Instructor: `web/js/polls-admin.js` (a "Polls" card on the instructor page). Sessions are per course per local date; questions are multiple choice with up to 10 options; opening one closes any other open question in that session. Live counts come from a Realtime subscription to `responses` (plus `questions` for the session).
+- Student: `web/js/student-polls.js`. Shows open questions in the student's own courses (filtered to courses where they have a roster row), saves answers as option letters, and shows the last question closed today with the correct answer if there is one. Refreshes on Realtime `questions` changes (random 0.15–1.35 s delay to spread a full lecture's requests), when the page becomes visible, and every 20 s as a safety net.
+- Database: `questions` and `responses` are in the `supabase_realtime` publication; trigger `private.validate_response()` rejects letters beyond a question's options.
+
 ## Notes for later steps
 
 - Saving an answer: insert the response, then `update ... set answer` to change it. Don't use upsert: students may only update the `answer` column, and an upsert also writes `question_id` and `student_id`.

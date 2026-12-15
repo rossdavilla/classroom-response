@@ -1,5 +1,6 @@
 import { supabase, el, setChildren, showMessage, renderLogin, signOut } from './common.js';
 import { parseCanvasGradebook } from './canvas-csv.js';
+import { pollsCard } from './polls-admin.js';
 
 const app = document.getElementById('app');
 const CAMPUSES = ['UC Merced', 'CSU Stanislaus', 'Modesto Junior College'];
@@ -69,6 +70,7 @@ function render() {
       el('span', { class: 'muted' }, session.user.email),
       el('button', { type: 'button', class: 'secondary', onClick: signOut }, 'Sign out')),
     coursesCard(),
+    course ? pollsCard(course) : null,
     course ? courseCard(course) : null,
   );
 }

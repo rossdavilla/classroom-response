@@ -58,7 +58,7 @@ Decided December 2026. Nothing needs to be purchased until the pilot term starts
 - **Project settings chosen at creation (Data access):** Data API on; "Grant API access to new tables automatically" off; "Enable RLS on new tables automatically" on. Because automatic grants are off, the schema migrations must include explicit `GRANT` statements for each table the app reads or writes. Tables or columns students shouldn't see (such as the rotating-code seed) get no grant.
 - **Use one project for all three campuses.** Pro's $25 includes compute for one project; each extra project adds about $10/month.
 - Pro can be downgraded to Free over the summer.
-- Hold off on paying for Pro until the FERPA question is answered (see Open questions); a campus might require an approved vendor.
+- FERPA: settled (see Authentication and privacy), so Pro can be bought whenever the pilot starts.
 
 ### Login-code email
 
@@ -112,7 +112,7 @@ Decided December 2026. Nothing needs to be purchased until the pilot term starts
   - Responses are rejected unless the question is open (enforced in the database, so students can't get around it by editing the page).
 - The service-role key must never go into browser code.
 - Store the minimum data: IDs, names, responses, attendance. Store no other grades.
-- **Open question:** confirm with each campus whether a personal Supabase account is acceptable for FERPA-covered records.
+- **FERPA: approved (December 2026).** Ross emailed UC Merced, CSU Stanislaus and MJC; all three are fine with it, because the app records only in-class participation and attendance, not overall course grades. Keep it that way: store no other grades.
 
 ### Student view
 
@@ -195,7 +195,7 @@ Limit: a web page can't open the phone's Settings app for the student, so the gu
 
 1. Supabase project setup, schema, and RLS policies (with tests showing a student can't read another student's rows). **Done December 14, 2026:** schema pushed to the hosted project; 38 tests pass (`scripts/test-remote.sh`).
 2. Roster import from a Canvas gradebook CSV, plus student login and roster linking. **Built and tested December 14, 2026** (Ross signed in on the instructor page, created a test course allowing gmail.com, imported `test-data/fake-canvas-gradebook.csv`, and was matched automatically on the student page; then signed in on his iPhone in Safari at https://poll.ravilla.org; still untested in the browser: the type-your-student-ID path, though the database tests cover it): linking function with 12 passing tests; student page (`web/index.html`) and instructor page (`web/instructor.html`); Ross's Gmail is on the instructor list. Supabase email setup: login-code wording in the Magic Link and Confirm signup templates (code also in the subject line); rate limits raised to 150 emails/hour, 600 token refreshes, 300 code checks and 300 sign-in requests per 5 minutes per IP (a lecture hall on campus Wi-Fi shares one IP). Linking works both ways: automatically when the SIS Login ID matches the email username, otherwise by typing the student ID once. Each course lists the student email domains allowed to link.
-3. Instructor controls and student view for polls.
+3. Instructor controls and student view for polls. **Built December 15, 2026, waiting on Ross's test:** class sessions by date, multiple-choice questions (up to 10 choices, optional correct answer), open/close/reopen/delete, only one open question per session, live answer counts on the instructor page; students see the open question appear on its own, answer, change their answer until it closes, and then see the correct answer. 9 more database tests.
 4. Presenter view with a live SVG bar chart.
 5. Score calculation and Canvas CSV export (including reuse of the assignment header).
 6. "Check my setup" page with device detection and fix guides.
@@ -204,7 +204,6 @@ Limit: a web page can't open the phone's Settings app for the student, so the gu
 
 ## Open questions
 
-- FERPA and data-storage approval at UC Merced, CSU Stanislaus and MJC.
-- Which email domains to allow for sign-in at each campus, and whether the SIS Login ID matches the email username at each one. (The app handles either answer; the domains are entered per course on the instructor page.)
+- Which email domains to allow for sign-in at each campus (entered per course on the instructor page). Settled: at all three campuses the Canvas export's SIS Login ID is the part of the student's email before the @, so students are matched automatically; typing a student ID is only a fallback.
 - Question types beyond multiple choice (word cloud, numeric, free response).
 - Whether one deployment serves all three campuses or each campus gets its own. Cost favors one: each extra Supabase project adds about $10/month.

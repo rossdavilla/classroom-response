@@ -1,4 +1,5 @@
 import { supabase, el, showMessage, renderLogin, signOut } from './common.js';
+import { startLivePolls } from './student-polls.js';
 
 const app = document.getElementById('app');
 
@@ -42,16 +43,18 @@ async function showHome(session, studentId = null) {
   }
 
   if (courses.length > 0) {
-    app.replaceChildren(el('div', { class: 'card' },
-      el('h1', {}, 'You\'re all set'),
-      el('p', {}, 'Your classes:'),
-      el('ul', { class: 'course-list' },
-        courses.map((c) => el('li', {},
-          el('strong', {}, c.course_name),
-          c.section ? el('span', { class: 'muted' }, ` · ${c.section}`) : null))),
-      el('p', {}, 'During class, questions will appear on this page. Keep it bookmarked, or scan the code on the slide.'),
-      signedInBar(session),
-    ));
+    const live = el('div', {}, el('div', { class: 'card' }, el('p', { class: 'muted' }, 'Checking for a question…')));
+    app.replaceChildren(
+      live,
+      el('div', { class: 'card' },
+        el('p', { style: 'margin-bottom:4px' }, 'Your classes:'),
+        el('ul', { class: 'course-list' },
+          courses.map((c) => el('li', {},
+            el('strong', {}, c.course_name),
+            c.section ? el('span', { class: 'muted' }, ` · ${c.section}`) : null))),
+        signedInBar(session)),
+    );
+    startLivePolls(courses, live);
     return;
   }
 
