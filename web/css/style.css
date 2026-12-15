@@ -1,0 +1,123 @@
+:root {
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --text: #1c1e21;
+  --muted: #5f6670;
+  --border: #d9dde3;
+  --accent: #1f5fbf;
+  --accent-dark: #174a96;
+  --ok: #1d7a46;
+  --ok-bg: #e6f4ec;
+  --error: #b3261e;
+  --error-bg: #fdecea;
+  --radius: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; padding: 16px; line-height: 1.5; }
+
+main { margin: 0 auto; }
+main.narrow { max-width: 460px; }
+main.wide { max-width: 1000px; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+h1 { font-size: 1.5rem; margin: 0 0 12px; }
+h2 { font-size: 1.2rem; margin: 0 0 12px; }
+p { margin: 0 0 12px; }
+
+label { display: block; font-weight: 600; margin: 12px 0 6px; }
+
+input, select, button {
+  font: inherit;
+  font-size: 1rem;
+}
+
+input[type="email"], input[type="text"], select {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+input:focus, select:focus, button:focus-visible {
+  outline: 3px solid rgba(31, 95, 191, 0.35);
+  outline-offset: 1px;
+}
+
+.code-input {
+  font-size: 1.6rem;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+
+button {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+form.card > button[type="submit"] { width: 100%; }
+button:hover:not(:disabled) { background: var(--accent-dark); }
+button:disabled { opacity: 0.55; cursor: default; }
+
+button.secondary { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+button.secondary:hover:not(:disabled) { background: #eef3fb; }
+button.small-button { margin: 0; padding: 4px 10px; font-size: 0.85rem; }
+
+button.link {
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  margin: 0;
+  font-weight: 400;
+  text-decoration: underline;
+  width: auto;
+}
+button.link:hover:not(:disabled) { background: none; color: var(--accent-dark); }
+button.link:disabled { color: var(--muted); text-decoration: none; }
+
+.small { font-size: 0.9rem; color: var(--muted); margin-top: 16px; }
+.muted { color: var(--muted); }
+.signed-in { border-top: 1px solid var(--border); padding-top: 12px; }
+
+.message { padding: 10px 12px; border-radius: 8px; margin-top: 12px; }
+.message.info { background: #eef3fb; }
+.message.ok { background: var(--ok-bg); color: var(--ok); }
+.message.error { background: var(--error-bg); color: var(--error); }
+
+.course-list { padding-left: 20px; }
+.course-list li { margin-bottom: 6px; }
+
+/* Instructor page */
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.toolbar button { margin-top: 0; }
+.course-tabs button.active { background: var(--accent-dark); }
+.course-tabs button:not(.active) { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 16px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; }
+td.linked { color: var(--ok); font-weight: 600; }
+.table-wrap { overflow-x: auto; }
+
+.stats { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 12px; }
+.stat strong { display: block; font-size: 1.4rem; }

@@ -1,0 +1,11 @@
+Student,ID,SIS User ID,SIS Login ID,Section,Exam 1 (1001001),Quiz 1 (1001002),Current Score,Final Score
+    Points Possible,,,,,100.00,10.00,(read only),(read only)
+"Avilla, Ross (test)",900100,100200300,rossdavilla,PSY-001-01,,,,
+"Garcia, Maria",900101,100200301,mgarcia,PSY-001-01,88.00,9.00,88.00,88.00
+"Nguyen, Tommy",900102,100200302,tnguyen7,PSY-001-01,74.00,8.00,74.55,74.55
+"Smith, Jordan",900103,100200303,jsmith42,PSY-001-02,91.00,10.00,91.82,91.82
+"Patel, Anika",900104,100200304,apatel3,PSY-001-02,67.00,6.00,66.36,66.36
+"O'Brien, Sean",900105,100200305,sobrien,PSY-001-01,82.00,7.00,80.91,80.91
+"Hernández, José Luis",900106,100200306,jhernandez19,PSY-001-02,95.00,10.00,95.45,95.45
+"Kim, Grace",900107,100200307,gkim2,PSY-001-01,,,0.00,0.00
+"Student, Test",900199,,,PSY-001-01,,,,
