@@ -64,6 +64,8 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 }
 .code-input { font-size: 1.6rem; letter-spacing: 0.3em; text-align: center; }
 
+[hidden] { display: none !important; }
+
 button {
   display: inline-block;
   margin-top: 16px;
@@ -378,6 +380,16 @@ input.score-input.invalid { border-color: var(--persimmon-700); background: var(
 .gb-page > .small { margin: 8px 0 0; }
 .gb-toolbar { display: grid; grid-template-columns: minmax(220px, 300px) 1fr auto; gap: 16px; align-items: center; margin-bottom: 12px; }
 .gb-summary { text-align: center; font-size: 0.95rem; }
+.canvas-export { margin-bottom: 12px; max-height: 45vh; overflow: auto; flex-shrink: 0; }
+.canvas-export .card-head-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.canvas-export h3 { margin: 0; }
+.canvas-export-grid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(300px, 1.2fr); gap: 8px 32px; align-items: start; }
+.canvas-export input.canvas-column-input { width: min(100%, 360px); }
+.canvas-export .small.tight { margin: 0 0 8px; }
+.canvas-export ol.steps { margin: 14px 0 12px; padding-left: 1.3em; }
+.canvas-export ol.steps li { margin-bottom: 6px; }
+.ok-text { color: var(--jade-700); font-weight: 600; }
+@media (max-width: 800px) { .canvas-export-grid { grid-template-columns: 1fr; } }
 .gb-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .gb-scroll { flex: 1; overflow: auto; }
 .gb-table { width: auto; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.9rem; }

@@ -1,5 +1,8 @@
 // Read a Canvas gradebook export (Grades > Export > CSV).
 // Canvas columns used: Student, ID, SIS User ID, SIS Login ID, Section.
+// Assignment columns are read only for their headers ("Name (123456)"), to
+// link Monocle's export to a Canvas assignment; their grades are never read
+// or stored (FERPA approval: in-class points only).
 // Skipped: the "Points Possible" row (and any other row whose ID isn't a
 // number) and Canvas's built-in "Student, Test" account.
 
@@ -89,5 +92,50 @@ export function parseCanvasGradebook(text) {
     skipped,
     hasSisLogin: idx.sisLogin >= 0,
     hasSisUser: idx.sisUser >= 0,
+    assignments: assignmentColumns(header),
   };
+}
+
+// Canvas puts an assignment's ID in parentheses at the end of its column
+// header, e.g. "Monocle Points (123456)".
+const ASSIGNMENT_HEADER = /^(.*\S)\s*\((\d+)\)$/;
+
+export function assignmentColumns(header) {
+  return header
+    .map((h) => h.trim().match(ASSIGNMENT_HEADER))
+    .filter(Boolean)
+    .map(([header, name, id]) => ({ header, name, id }));
+}
+
+// "Monocle Points (123456)" -> "Monocle Points"; "Monocle Points" stays.
+export const columnName = (header) => (header.trim().match(ASSIGNMENT_HEADER)?.[1] ?? header.trim());
+export const columnId = (header) => header.trim().match(ASSIGNMENT_HEADER)?.[2] ?? null;
+
+// The column in a Canvas export that Monocle's saved header should become:
+// the same assignment, now with its ID. Null when there's nothing to update.
+export function matchSavedColumn(saved, assignments) {
+  if (columnId(saved)) return null; // already linked
+  const want = saved.trim().toLowerCase();
+  const hits = assignments.filter((a) => a.name.toLowerCase() === want);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+// One CSV cell. Text starting with = + - @ gets a leading ' so a spreadsheet
+// never runs it as a formula (numbers are passed as numbers and left alone).
+export function csvCell(v) {
+  if (typeof v === 'number') return String(v);
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function downloadCsvFile(rows, filename) {
+  const text = `${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF', text], { type: 'text/csv;charset=utf-8' }));
+  a.download = filename.replace(/[\\/:*?"<>|]/g, '-');
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

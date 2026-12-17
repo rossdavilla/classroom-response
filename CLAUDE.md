@@ -27,7 +27,7 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 - `web/index.html`: student page (email code sign-in, then `link_my_roster()`; asks for a student ID if no automatic match).
 - `web/instructor.html`: instructor dashboard, laid out like Top Hat's course page (Ross's reference screenshots are in `Reference Images/`, kept out of git because they show real students). `instructor.js` is the shell: sign-in (only accounts in `public.instructors` get past it), a course picker, and three tabs (`#content`, `#gradebook`, `#students`):
   - `instructor-content.js`: class days as folders with their questions (left), and the selected class day or question (right): present, results, points, correct answer, and every student's answer with a score box.
-  - `instructor-gradebook.js`: one row per student, a column per class day (expand to see its questions), class average, click a score to change it, Download CSV.
+  - `instructor-gradebook.js`: one row per student, a column per class day (expand to see its questions), class average, click a score to change it, Spreadsheet download, Export for Canvas.
   - `instructor-students.js`: roster, Canvas import, who has signed in, unlink, course settings (name, term, allowed email domains), new course form.
 - `web/js/canvas-csv.js`: reads a Canvas gradebook export; skips "Points Possible" and "Student, Test".
 - Preview locally: `python3 -m http.server 8765 --bind 127.0.0.1 --directory web` (also in `.claude/launch.json` as "web"), then open http://127.0.0.1:8765/.
@@ -60,6 +60,13 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 - `score_overrides` holds a score the instructor typed for one student on one question; it replaces the calculated score. Students read only their own; tests in `supabase/tests/points.test.sql`.
 - Scores are calculated in the browser (`scoreFor`, `maxPoints` in `questions.js`) by the instructor's Gradebook and the student's Gradebook tab, so changing a question's points updates everyone at once. A question counts once it's closed.
 - Only in-class points are stored (FERPA approval). Never add exam or other grades.
+
+## Canvas export (step 5)
+
+- Gradebook › "Export for Canvas" (`instructor-gradebook.js`): Ross picks **one class day**; the file has one column of that day's raw points (closed questions only, no answer = 0) plus a "Points Possible" row. Each day is its own Canvas assignment. No attendance column (Ross's decision).
+- The column name is `class_sessions.canvas_column`: null until the day is first exported, then saved (default from `defaultColumn`, e.g. "Jan 22: Attraction", fixed format), and becomes `Name (assignment id)` once linked. `linkDays` links exported days from a Canvas export's headers: automatically on roster import (Students tab) or by choosing the file in the export panel. Days never exported aren't matched by name. Only header names are read from those files, never grades.
+- Canvas doesn't update an existing assignment's points possible from the file; the panel says so.
+- CSV writing (`csvCell`, `downloadCsvFile`) and header parsing (`assignmentColumns`, `columnName`, `columnId`, `matchSavedColumn`) live in `canvas-csv.js`.
 
 ## Attendance (step 7)
 

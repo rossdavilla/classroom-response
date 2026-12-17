@@ -4,12 +4,43 @@
 // Only in-class points live here (answering + correct answers); the FERPA
 // approval depends on storing no other grades. Attendance shows as days
 // present and earns no points.
+// "Export for Canvas" writes one class day's points as one Canvas column,
+// named after the day; the header is saved on the day so every upload of
+// that day updates the same Canvas assignment.
 import { supabase, el, setChildren, showMessage } from './common.js';
 import { TYPES, icon, fetchAll, maxPoints, scoreFor, formatPoints } from './questions.js';
-import { dayLabel } from './instructor-content.js';
+import { dayLabel, sessionName } from './instructor-content.js';
+import { parseCanvasGradebook, columnName, columnId, matchSavedColumn, downloadCsvFile } from './canvas-csv.js';
 
 const KEYED_TYPES = ['multiple_choice', 'word_answer'];
 const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+
+// A class day's Canvas column name: "Jan 22: Attraction". Fixed format (no
+// year, no locale) so the same day always gets the same name.
+export function defaultColumn(s) {
+  const d = new Date(`${s.session_date}T12:00:00`);
+  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return `${day}${s.title ? `: ${s.title.replace(/[\r\n]+/g, ' ').trim()}` : ''}`;
+}
+
+// Link every class day already exported (but not yet linked) whose column
+// is in a Canvas export, now with the assignment's ID. Days never exported
+// aren't matched by name, so an unrelated Canvas assignment that happens to
+// be called "Jan 22" is never picked up. days: rows with id, canvas_column;
+// updated in place. Returns the days linked.
+export async function linkDays(days, assignments) {
+  const linked = [];
+  for (const s of days) {
+    if (!s.canvas_column) continue;
+    const match = matchSavedColumn(s.canvas_column, assignments);
+    if (!match) continue;
+    const { error } = await supabase.from('class_sessions').update({ canvas_column: match.header }).eq('id', s.id);
+    if (error) throw error;
+    s.canvas_column = match.header;
+    linked.push(s);
+  }
+  return linked;
+}
 
 export function gradebookView({ course, container }) {
   let stopped = false;
@@ -23,6 +54,11 @@ export function gradebookView({ course, container }) {
 
   const summary = el('div', { class: 'gb-summary' }, el('span', { class: 'muted' }, 'Loading…'));
   const tableSlot = el('div', { class: 'gb-wrap' });
+  const exportSlot = el('div');
+  let exportDay = null; // class day picked in the export panel
+  let exportNote = null; // a message to show once, after the panel redraws
+  const exportButton = el('button', { type: 'button', 'aria-expanded': 'false', onClick: () => showExport(!exportSlot.firstChild) },
+    icon('download'), 'Export for Canvas');
   const searchInput = el('input', {
     type: 'search', class: 'search', placeholder: 'Search for a student', 'aria-label': 'Search for a student',
     onInput: (e) => { state.search = e.target.value.trim().toLowerCase(); draw(); },
@@ -33,7 +69,10 @@ export function gradebookView({ course, container }) {
       summary,
       el('div', { class: 'toolbar' },
         el('button', { type: 'button', class: 'secondary', onClick: () => load() }, '↻ Refresh'),
-        el('button', { type: 'button', onClick: downloadCsv }, icon('download'), 'Download CSV'))),
+        el('button', { type: 'button', class: 'secondary', onClick: downloadCsv, title: 'Every class day\'s points, for your own records' },
+          icon('download'), 'Spreadsheet'),
+        exportButton)),
+    exportSlot,
     tableSlot,
     el('p', { class: 'small' },
       'Each question is worth its points for answering, plus its points for a correct answer when it has one. ',
@@ -45,7 +84,7 @@ export function gradebookView({ course, container }) {
   async function load() {
     try {
       const [s, r] = await Promise.all([
-        supabase.from('class_sessions').select('id, session_date, title, attendance_opens_at').eq('course_id', course.id)
+        supabase.from('class_sessions').select('id, session_date, title, attendance_opens_at, canvas_column').eq('course_id', course.id)
           .order('session_date', { ascending: false }),
         supabase.from('roster').select('id, name, canvas_user_id, sis_user_id, sis_login_id, section').eq('course_id', course.id).order('name'),
       ]);
@@ -88,6 +127,7 @@ export function gradebookView({ course, container }) {
       if (!state.loaded && state.sessions[0]) state.expanded.add(state.sessions[0].id);
       state.loaded = true;
       draw();
+      if (exportSlot.firstChild) drawExport();
     } catch (error) {
       if (!stopped) showMessage(tableSlot, error.message, 'error');
     }
@@ -320,13 +360,12 @@ export function gradebookView({ course, container }) {
   }
 
   // ------------------------------------------------------------------- CSV
+  const fileDate = () => new Date().toLocaleDateString('en-CA');
+  const idCells = (r) => [r.name, r.canvas_user_id, r.sis_user_id ?? '', r.sis_login_id ?? '', r.section ?? ''];
+
+  // Every class day's points, for Ross's own records (not for Canvas).
   function downloadCsv() {
     if (!state.loaded) return;
-    const cell = (v) => {
-      let s = String(v ?? '');
-      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // keep spreadsheets from running it as a formula
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
     const days = state.sessions.slice().reverse(); // oldest first in the file
     const header = ['Student', 'ID', 'SIS User ID', 'SIS Login ID', 'Section',
       ...days.map((s) => {
@@ -335,22 +374,153 @@ export function gradebookView({ course, container }) {
       }),
       `Total (out of ${formatPoints(sum(state.questions, null).max)})`,
       ...(attDays().length ? [`Attendance (days present out of ${attDays().length})`] : [])];
-    const lines = [header.map(cell).join(',')];
-    for (const r of state.roster) {
-      lines.push([r.name, r.canvas_user_id, r.sis_user_id, r.sis_login_id, r.section,
-        ...days.map((s) => formatPoints(sum(questionsOf(s.id), r.id).got)),
-        formatPoints(sum(state.questions, r.id).got),
-        ...(attDays().length ? [cellValue({ kind: 'att' }, r.id).got] : [])].map(cell).join(','));
+    const rows = state.roster.map((r) => [...idCells(r),
+      ...days.map((s) => formatPoints(sum(questionsOf(s.id), r.id).got)),
+      formatPoints(sum(state.questions, r.id).got),
+      ...(attDays().length ? [cellValue({ kind: 'att' }, r.id).got] : [])]);
+    downloadCsvFile([header, ...rows], `${course.name} ${course.term} Monocle points ${fileDate()}.csv`);
+  }
+
+  // ------------------------------------------------------ Export for Canvas
+  // One class day per file: that day's raw points (closed questions; no
+  // answer = 0) in one column named after the day, plus a "Points Possible"
+  // row so Canvas fills in the points when it creates the assignment.
+  function showExport(open) {
+    exportButton.setAttribute('aria-expanded', String(open));
+    if (open) drawExport(); else exportSlot.replaceChildren();
+  }
+
+  const closedIn = (s) => questionsOf(s.id).filter(counted);
+  const headerOf = (s) => s.canvas_column ?? defaultColumn(s);
+
+  async function saveHeader(s, header, message) {
+    const value = header.trim();
+    if (!value || /[\r\n]/.test(value)) { showMessage(message, 'Type a column name.', 'error'); return false; }
+    const { error } = await supabase.from('class_sessions').update({ canvas_column: value }).eq('id', s.id);
+    if (error) { showMessage(message, error.message, 'error'); return false; }
+    s.canvas_column = value;
+    return true;
+  }
+
+  function drawExport() {
+    if (!state.loaded) { setChildren(exportSlot, el('div', { class: 'card' }, el('p', { class: 'muted' }, 'Loading…'))); return; }
+    const message = el('div');
+    if (exportNote) { showMessage(message, exportNote, 'ok'); exportNote = null; }
+    const days = state.sessions.filter((s) => closedIn(s).length); // newest first
+    const head = el('div', { class: 'card-head-row' },
+      el('h3', {}, 'Export a class day for Canvas'),
+      el('button', { type: 'button', class: 'quiet small-button', onClick: () => showExport(false) }, 'Close'));
+    if (!days.length) {
+      setChildren(exportSlot, el('div', { class: 'card canvas-export' }, head,
+        el('p', { class: 'muted' }, 'Nothing to export until a question has closed.')));
+      return;
     }
-    const blob = new Blob([`${lines.join('\r\n')}\r\n`], { type: 'text/csv' });
-    const a = el('a', {
-      href: URL.createObjectURL(blob),
-      download: `${course.name} ${course.term} Monocle points ${new Date().toLocaleDateString('en-CA')}.csv`.replace(/[\\/:*?"<>|]/g, '-'),
+    if (!days.some((s) => s.id === exportDay)) exportDay = days[0].id;
+    const s = days.find((d) => d.id === exportDay);
+    const header = headerOf(s);
+    const linkedId = columnId(header);
+    const graded = closedIn(s);
+    const openCount = questionsOf(s.id).length - graded.length;
+    const possible = formatPoints(sum(graded, null).max);
+
+    const daySelect = el('select', { id: 'canvas-day', onChange(e) { exportDay = e.target.value; drawExport(); } },
+      days.map((d) => el('option', { value: d.id, selected: d.id === s.id },
+        `${sessionName(d)}${columnId(headerOf(d)) ? '  ✓ linked' : d.canvas_column ? '  · exported' : ''}`)));
+
+    // Column name, editable by hand.
+    const input = el('input', { type: 'text', id: 'canvas-column', value: header, maxlength: '255', class: 'canvas-column-input' });
+    const save = el('button', { type: 'button', class: 'secondary', hidden: true,
+      async onClick() { if (await saveHeader(s, input.value, message)) drawExport(); } }, 'Save');
+    input.addEventListener('input', () => { save.hidden = input.value.trim() === header; });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
+
+    // Link: read assignment IDs from a fresh Canvas export. Every day whose
+    // column Canvas now has is linked at once; this day can also be pointed
+    // at any assignment by hand.
+    const pickSlot = el('div');
+    const fileInput = el('input', { type: 'file', id: 'canvas-link-file', accept: '.csv,text/csv' });
+    fileInput.addEventListener('change', async () => {
+      pickSlot.replaceChildren();
+      const file = fileInput.files[0];
+      if (!file) return;
+      let assignments;
+      try {
+        ({ assignments } = parseCanvasGradebook(await file.text()));
+      } catch (err) { showMessage(pickSlot, err.message, 'error'); return; }
+      if (!assignments.length) { showMessage(pickSlot, 'No assignment columns found in this file.', 'error'); return; }
+      let linked;
+      try { linked = await linkDays(state.sessions, assignments); } catch (err) { showMessage(pickSlot, err.message, 'error'); return; }
+      if (columnId(headerOf(s))) {
+        exportNote = linked.length
+          ? `Linked ${linked.length} class day${linked.length === 1 ? '' : 's'} to ${linked.length === 1 ? 'its' : 'their'} Canvas assignment${linked.length === 1 ? '' : 's'}.`
+          : 'This day was already linked.';
+        drawExport();
+        return;
+      }
+      const want = columnName(header).toLowerCase();
+      const select = el('select', { id: 'canvas-link-pick', 'aria-label': 'Canvas assignment' },
+        assignments.map((a) => el('option', { value: a.header, selected: a.name.toLowerCase() === want }, a.header)));
+      setChildren(pickSlot,
+        linked.length ? el('p', { class: 'message ok' }, `Linked ${linked.length} other class day${linked.length === 1 ? '' : 's'}.`) : null,
+        el('p', { class: 'small tight' }, `No column named “${header}” in this file. Choose this day's assignment:`),
+        el('div', { class: 'toolbar' }, select,
+          el('button', { type: 'button', async onClick() { if (await saveHeader(s, select.value, message)) drawExport(); } }, 'Use this assignment')));
     });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+
+    const steps = linkedId
+      ? [
+          el('li', {}, 'Download the file below.'),
+          el('li', {}, 'In Canvas: Grades › Import, choose the file, check the changes, and upload. It updates the assignment ',
+            el('strong', {}, columnName(header)), '.'),
+          el('li', {}, 'If you changed this day\'s questions or points since the last upload, also set the assignment\'s points to ',
+            el('strong', {}, possible), ' in Canvas; Canvas won\'t take them from the file.'),
+        ]
+      : [
+          el('li', {}, 'Download the file below.'),
+          el('li', {}, 'In Canvas: Grades › Import, choose the file. Canvas asks what to do with ', el('strong', {}, `“${header}”`),
+            ': choose ', el('strong', {}, 'A new assignment'), ' and check that it\'s worth ', el('strong', {}, possible), ' points.'),
+          el('li', {}, 'Later, in Canvas: Grades › Export › Export Entire Gradebook, and choose that file under ',
+            el('strong', {}, 'Link to Canvas assignments'), ' here (or import your roster again). Then re-uploading this day updates the same assignment instead of making a new one.'),
+        ];
+
+    setChildren(exportSlot, el('div', { class: 'card canvas-export' }, head,
+      el('div', { class: 'canvas-export-grid' },
+        el('div', {},
+          el('label', { for: 'canvas-day' }, 'Class day'),
+          daySelect,
+          el('p', { class: 'small tight' }, `${formatPoints(sum(graded, null).max)} points possible from ${graded.length} closed question${graded.length === 1 ? '' : 's'}`,
+            ` · ${state.roster.length} students. Students who didn't answer get 0.`),
+          openCount ? el('p', { class: 'message info' },
+            `${openCount} question${openCount === 1 ? ' is' : 's are'} still open on this day and not counted. Close ${openCount === 1 ? 'it' : 'them'} first to include ${openCount === 1 ? 'it' : 'them'}.`) : null,
+          el('label', { for: 'canvas-column' }, 'Canvas column'),
+          el('div', { class: 'toolbar' }, input, save),
+          linkedId
+            ? el('p', { class: 'small ok-text' }, `✓ Linked to Canvas assignment ${linkedId}. Each upload of this day updates it.`)
+            : el('p', { class: 'small' }, 'Not linked to a Canvas assignment yet.'),
+          el('label', { for: 'canvas-link-file' }, 'Link to Canvas assignments'),
+          el('p', { class: 'small tight' }, 'Choose a Canvas gradebook export (Grades › Export › Export Entire Gradebook). ',
+            'Only its column names are read, never its grades. If your course uses grading periods, create the assignment in Canvas first, then link it here.'),
+          fileInput, pickSlot),
+        el('div', {},
+          el('ol', { class: 'steps' }, steps),
+          el('button', { type: 'button', disabled: !state.roster.length, onClick: () => downloadCanvas(s, message) },
+            icon('download'), 'Download for Canvas'))),
+      message));
+  }
+
+  async function downloadCanvas(s, message) {
+    const header = headerOf(s);
+    const graded = closedIn(s);
+    // Keep the name it went to Canvas under, so renaming the day later
+    // doesn't lose the link.
+    if (!s.canvas_column && !(await saveHeader(s, header, message))) return;
+    const rows = [
+      ['Student', 'ID', 'SIS User ID', 'SIS Login ID', 'Section', header],
+      ['Points Possible', '', '', '', '', formatPoints(sum(graded, null).max)],
+      ...state.roster.map((r) => [...idCells(r), formatPoints(sum(graded, r.id).got)]),
+    ];
+    downloadCsvFile(rows, `${course.name} ${course.term} ${columnName(header)} for Canvas.csv`);
+    drawExport();
   }
 
   load();

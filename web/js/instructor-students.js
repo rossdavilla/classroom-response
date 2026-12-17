@@ -3,6 +3,7 @@
 // student email domains can join).
 import { supabase, el, setChildren, showMessage } from './common.js';
 import { parseCanvasGradebook } from './canvas-csv.js';
+import { linkDays } from './instructor-gradebook.js';
 import { icon } from './questions.js';
 
 const CAMPUSES = ['UC Merced', 'CSU Stanislaus', 'Modesto Junior College'];
@@ -183,7 +184,7 @@ export function studentsView({ course, container, onCourseChanged }) {
         showMessage(message, err.message, 'error');
         return;
       }
-      const { students, skipped, hasSisLogin, hasSisUser } = parsed;
+      const { students, skipped, hasSisLogin, hasSisUser, assignments } = parsed;
       if (students.length === 0) {
         showMessage(message, 'No students found in this file.', 'error');
         return;
@@ -203,9 +204,16 @@ export function studentsView({ course, container, onCourseChanged }) {
             return;
           }
         }
+        // Class days exported to Canvas get their assignment's ID from this
+        // file's headers, so re-exporting a day updates the same assignment.
+        let linked = '';
+        const { data: days } = await supabase.from('class_sessions').select('id, canvas_column')
+          .eq('course_id', course.id).not('canvas_column', 'is', null);
+        const done = days?.length ? await linkDays(days, assignments).catch(() => []) : [];
+        if (done.length) linked = ` Linked ${done.length} exported class day${done.length === 1 ? '' : 's'} to ${done.length === 1 ? 'its' : 'their'} Canvas assignment${done.length === 1 ? '' : 's'}.`;
         preview.replaceChildren();
         fileInput.value = '';
-        showMessage(message, `Imported ${students.length} students. Students already on the roster were updated; nobody was removed.`, 'ok');
+        showMessage(message, `Imported ${students.length} students. Students already on the roster were updated; nobody was removed.${linked}`, 'ok');
         load();
       });
       setChildren(preview,
