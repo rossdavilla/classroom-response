@@ -17,7 +17,7 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 - Read-only checks: `supabase db query --remote --read-only "..."`.
 - Security/performance checks: `supabase db advisors --remote`. Known, accepted warnings:
   - `public.rls_auto_enable()` executable by anon/authenticated: Supabase's own event-trigger function behind "Enable RLS on new tables automatically". It returns `event_trigger`, so calling it directly just errors.
-  - `link_my_roster`, `start_attendance`, `stop_attendance`, `attendance_code`, `check_in` are security definer functions signed-in users can call: intended, each checks who is calling.
+  - `link_my_roster`, `start_attendance`, `stop_attendance`, `attendance_code`, `check_in`, `record_setup_check` are security definer functions signed-in users can call: intended, each checks who is calling.
   - "Multiple permissive policies": each table has one instructor policy and one student policy. Negligible at 120 students.
 - Once real student data is in the project, install Docker and test locally instead.
 
@@ -75,7 +75,13 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 - Open = `class_sessions.attendance_opens_at` set and `attendance_closes_at` null. Start/stop/code go through `start_attendance`, `stop_attendance`, `attendance_code`; students use `check_in` (all security definer). 4-digit code, 30-second windows, current and previous code accepted; 10 wrong codes per class day locks that student (`private.check_in_attempts`).
 - Verified when `distance - student accuracy - instructor accuracy (max 150 m) <= radius`; a reading less precise than 1 km never verifies. `location_status`: `verified`, `unverified` (outside or too imprecise), `failed` (no location), `manual` (marked by the instructor).
 - `check_in` never stores a student's coordinates, only distance and accuracy (`attendance.lat/lng` stay empty). Keep it that way.
-- Web: `attendance-screen.js` (projector code), `attendanceCard` in `instructor-content.js` (who checked in, mark present/absent), `attendanceCard` in `student-classroom.js` (check-in), `location.js` (best reading in up to 10 s, device detection, fix-it steps; reuse it for the step 6 setup page).
+- Web: `attendance-screen.js` (projector code), `attendanceCard` in `instructor-content.js` (who checked in, mark present/absent), `attendanceCard` in `student-classroom.js` (check-in), `location.js` (best reading in up to 10 s, device detection, fix-it steps, shared with the setup check).
+
+## Setup check (step 6)
+
+- Decided by Ross (Dec 16, 2026): students test their phone's location once, anywhere (at home in week one). **passed** = accurate to 100 m; **weak** = to 1 km, still a pass with a Wi-Fi tip; **failed** = in-app browser, denied, unavailable, timed out, or less precise than 1 km. Passing is **not** required to check in; the Classroom tab shows a reminder card until a pass.
+- `setup_checks`: one row per attempt, per login (not per course: one pass covers every course). Written only by `record_setup_check()` (security definer; decides the result; needs a roster link; 30 tests an hour). No coordinates are sent or stored, only accuracy. Students read their own rows; instructors read rows of students on their rosters (`private.instructs_user`). Tests in `supabase/tests/setup_check.test.sql`.
+- Web: `setup-check.js` (screen, reminder, `latestPass`), opened from the reminder, the Account panel, or `#setup`. `web/setup/index.html` sends poll.ravilla.org/setup to `/#setup`. Students tab: "Setup check" column (latest pass, else latest try), a "Setup check not passed" filter, and a count.
 
 ## Look
 

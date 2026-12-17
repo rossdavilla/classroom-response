@@ -574,3 +574,16 @@ input[type="text"].code-input {
 .fix-box p { margin: 4px 0 6px; }
 .fix-box ol { margin: 0; padding-left: 1.3em; }
 .fix-box li { margin: 4px 0; }
+
+/* Student: setup check (step 6) */
+.setup-reminder { border-color: var(--wasabi-dark); background: #FBFCD9; margin-top: 12px; }
+.setup-reminder h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.setup-reminder p { margin: 0; }
+.setup-reminder button { margin-top: 12px; }
+.setup-check { margin-top: 12px; }
+.setup-check .page-title { margin-top: 0; }
+.setup-check > button { display: block; width: 100%; }
+.setup-check .setup-art { display: block; width: 160px; height: auto; margin: 0 auto 8px; }
+.setup-testing { display: flex; align-items: center; gap: 18px; padding: 18px 4px; }
+.setup-testing p { margin: 0; }
+.setup-device { margin-top: 14px; }

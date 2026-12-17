@@ -48,8 +48,31 @@ export function newCourseForm(onCreated) {
   );
 }
 
+// Setup check results (step 6), shown per student.
+const SETUP_PROBLEMS = {
+  in_app: 'In-app browser', denied: 'Location blocked', unavailable: 'Location off',
+  timeout: 'Timed out', imprecise: 'Precise Location off',
+};
+const SETUP_RANK = { passed: 0, weak: 1, failed: 2 };
+
+// One result per student: their latest pass if they ever passed, otherwise
+// their latest try. rows must be newest first.
+export function setupSummary(rows) {
+  const byUser = new Map();
+  for (const r of rows) {
+    const had = byUser.get(r.user_id);
+    if (!had) byUser.set(r.user_id, { ...r, tries: 1 });
+    else {
+      had.tries += 1;
+      if (had.result === 'failed' && r.result !== 'failed') byUser.set(r.user_id, { ...r, tries: had.tries });
+    }
+  }
+  return byUser;
+}
+
 export function studentsView({ course, container, onCourseChanged }) {
   let roster = [];
+  let setup = new Map(); // auth user id -> summary of their setup checks
   let filter = 'all';
   let search = '';
   let sort = { key: 'name', dir: 1 };
@@ -67,12 +90,14 @@ export function studentsView({ course, container, onCourseChanged }) {
   },
   el('option', { value: 'all' }, 'All students'),
   el('option', { value: 'in' }, 'Signed in'),
-  el('option', { value: 'out' }, 'Not signed in yet'));
+  el('option', { value: 'out' }, 'Not signed in yet'),
+  el('option', { value: 'nosetup' }, 'Setup check not passed'));
 
   setChildren(container,
     el('div', { class: 'i-page' },
       el('p', { class: 'banner' },
-        'Your roster comes from a Canvas gradebook export. Import it again whenever students add or drop; nobody is removed, and students who already signed in stay linked.'),
+        'Your roster comes from a Canvas gradebook export. Import it again whenever students add or drop; nobody is removed, and students who already signed in stay linked. ',
+        'In week one, ask students to open ', el('strong', {}, 'poll.ravilla.org/setup'), ' once to test their phone\'s location; the Setup check column shows who still can\'t pass.'),
       summarySlot,
       el('div', { class: 'toolbar between' },
         el('div', { class: 'toolbar' }, filterSelect, el('div', { class: 'search-wrap', style: 'width:260px' }, icon('search'), searchInput)),
@@ -93,17 +118,47 @@ export function studentsView({ course, container, onCourseChanged }) {
       .order('name');
     if (error) { showMessage(tableSlot, error.message, 'error'); return; }
     roster = data;
+    const users = roster.map((r) => r.auth_user_id).filter(Boolean);
+    const rows = [];
+    for (let i = 0; i < users.length; i += 100) {
+      const { data: checks, error: e } = await supabase.from('setup_checks')
+        .select('user_id, result, problem, accuracy_m, device, browser, checked_at')
+        .in('user_id', users.slice(i, i + 100)).order('checked_at', { ascending: false });
+      if (e) { showMessage(tableSlot, e.message, 'error'); return; }
+      rows.push(...checks);
+    }
+    rows.sort((a, b) => (a.checked_at < b.checked_at ? 1 : -1));
+    setup = setupSummary(rows);
     drawSummary();
     drawTable();
   }
 
   function drawSummary() {
     const linked = roster.filter((r) => r.auth_user_id).length;
+    const passed = roster.filter((r) => passedSetup(r)).length;
     setChildren(summarySlot, el('div', { class: 'card summary-bar' },
       el('div', {}, el('strong', {}, `${linked} of ${roster.length}`), ' students have signed in'),
       el('div', { class: 'chips' },
         el('span', { class: 'chip ok' }, `${linked} signed in`),
-        el('span', { class: `chip ${roster.length - linked ? 'warn' : ''}` }, `${roster.length - linked} not yet`))));
+        el('span', { class: `chip ${roster.length - linked ? 'warn' : ''}` }, `${roster.length - linked} not yet`),
+        el('span', { class: `chip ${passed === roster.length ? 'ok' : 'warn'}`, title: 'Students whose phone passed the location setup check' },
+          `${passed} passed setup check`))));
+  }
+
+  const setupOf = (r) => (r.auth_user_id ? setup.get(r.auth_user_id) ?? null : null);
+  const passedSetup = (r) => (setupOf(r)?.result ?? 'failed') !== 'failed';
+
+  function setupCell(r) {
+    const s = setupOf(r);
+    if (!s) return el('td', { class: 'muted' }, '—');
+    const when = new Date(s.checked_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const title = [`${s.device ?? '?'} · ${s.browser ?? '?'}`,
+      s.accuracy_m !== null ? `accurate to ${Math.round(s.accuracy_m)} m` : null,
+      when, `${s.tries} ${s.tries === 1 ? 'try' : 'tries'}`].filter(Boolean).join(' · ');
+    if (s.result === 'failed') {
+      return el('td', { title }, el('span', { class: 'badge absent' }, `✗ ${SETUP_PROBLEMS[s.problem] ?? 'Failed'}`));
+    }
+    return el('td', { title }, el('span', { class: 'badge correct' }, s.result === 'weak' ? '✓ Weak signal' : '✓ Passed'));
   }
 
   function drawTable() {
@@ -120,9 +175,11 @@ export function studentsView({ course, container, onCourseChanged }) {
       id: (r) => r.sis_user_id ?? '',
       section: (r) => r.section ?? '',
       linked: (r) => r.linked_at ?? '',
+      setup: (r) => SETUP_RANK[setupOf(r)?.result] ?? 3,
     };
     const rows = roster
-      .filter((r) => filter === 'all' || (filter === 'in') === !!r.auth_user_id)
+      .filter((r) => filter === 'all'
+        || (filter === 'nosetup' ? !passedSetup(r) : (filter === 'in') === !!r.auth_user_id))
       .filter((r) => !search || [r.name, r.sis_login_id, r.sis_user_id].some((v) => (v ?? '').toLowerCase().includes(search)))
       .sort((a, b) => {
         const x = value[sort.key](a);
@@ -140,7 +197,7 @@ export function studentsView({ course, container, onCourseChanged }) {
       el('div', { class: 'table-wrap' }, el('table', { class: 'roster-table' },
         el('thead', {}, el('tr', {},
           th('status', 'Status'), th('name', 'Student name'), th('login', 'SIS Login ID'),
-          th('id', 'Student ID'), th('section', 'Section'), th('linked', 'Signed in'), el('th', {}, ''))),
+          th('id', 'Student ID'), th('section', 'Section'), th('linked', 'Signed in'), th('setup', 'Setup check'), el('th', {}, ''))),
         el('tbody', {}, rows.map((r) => el('tr', {},
           el('td', {}, r.auth_user_id
             ? el('span', { class: 'status-dot ok', title: 'Signed in' }, '✓')
@@ -150,6 +207,7 @@ export function studentsView({ course, container, onCourseChanged }) {
           el('td', {}, r.sis_user_id ?? ''),
           el('td', {}, r.section ?? ''),
           el('td', { class: 'muted' }, r.linked_at ? new Date(r.linked_at).toLocaleDateString() : '—'),
+          setupCell(r),
           el('td', {}, r.auth_user_id
             ? el('button', {
                 type: 'button', class: 'quiet small-button',

@@ -81,7 +81,8 @@ export function problemFor({ errorCode = null, accuracy = null, status = null },
   return null;
 }
 
-export function fixSteps(problem, info = detectDevice()) {
+// again: what to do after opening the page in a real browser.
+export function fixSteps(problem, info = detectDevice(), { again = 'Go to poll.ravilla.org there and check in again.' } = {}) {
   const { device, browser, inApp } = info;
   const iosApp = browser.startsWith('Chrome') ? 'Chrome' : browser.startsWith('Firefox') ? 'Firefox' : browser.startsWith('Edge') ? 'Edge' : 'Safari Websites';
   const iphoneSystem = [
@@ -104,7 +105,7 @@ export function fixSteps(problem, info = detectDevice()) {
         steps: [
           'Tap the menu button (… or ⋮) at the top or bottom of the screen.',
           `Choose "Open in ${device === 'Android' ? 'Chrome' : 'Safari'}" (or "Open in browser").`,
-          'Go to poll.ravilla.org there and check in again.',
+          again,
         ],
       };
     case 'denied':

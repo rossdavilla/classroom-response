@@ -5,6 +5,7 @@ import { supabase, el, setChildren, showMessage, renderLogin, signOut, brand, il
 import { classroomView } from './student-classroom.js';
 import { gradebookView } from './student-gradebook.js';
 import { icon } from './questions.js';
+import { setupCheckView, setupReminder, latestPass } from './setup-check.js';
 
 const app = document.getElementById('app');
 const SAFETY_REFRESH_MS = 20000; // in case a live update is missed (phone asleep, weak Wi-Fi)
@@ -106,6 +107,17 @@ async function startApp(session, links) {
   let view = null;
   let showAccount = false;
   let classroomDot = false;
+  // Setup check: shown in place of the tabs while open (#setup opens it,
+  // e.g. from poll.ravilla.org/setup). The Classroom tab reminds until a pass.
+  let setupOpen = location.hash === '#setup';
+  let setupPass = await latestPass();
+  const openSetup = () => {
+    setupOpen = true;
+    showAccount = false;
+    history.replaceState(null, '', '#setup');
+    mount();
+    window.scrollTo(0, 0);
+  };
 
   const top = el('div', { class: 'app-top' });
   const body = el('div', { class: 'app-body' });
@@ -114,8 +126,13 @@ async function startApp(session, links) {
 
   function tabButton(key, label, iconName, dot = false) {
     return el('button', {
-      type: 'button', class: tab === key ? 'active' : '', 'aria-current': tab === key ? 'page' : null,
-      onClick: () => { if (tab !== key) { tab = key; mount(); } },
+      type: 'button', class: tab === key && !setupOpen ? 'active' : '', 'aria-current': tab === key && !setupOpen ? 'page' : null,
+      onClick: () => {
+        if (tab === key && !setupOpen) return;
+        if (setupOpen) { setupOpen = false; history.replaceState(null, '', location.pathname); }
+        tab = key;
+        mount();
+      },
     },
       el('span', { class: 'tab-icon', style: 'position:relative' }, icon(iconName),
         dot ? el('span', { 'aria-label': 'new question', style: 'position:absolute;top:2px;right:12px;width:9px;height:9px;border-radius:50%;background:var(--persimmon)' }) : null),
@@ -136,6 +153,9 @@ async function startApp(session, links) {
     return el('div', {},
       showAccount ? el('div', { class: 'card', style: 'margin-top:8px' },
         el('p', { style: 'margin:0 0 4px' }, 'Signed in as ', el('strong', {}, session.user.email)),
+        el('p', { class: 'small', style: 'margin:4px 0 0' },
+          setupPass ? `Setup check passed ${new Date(setupPass.checked_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ` : 'Setup check not done yet · ',
+          el('button', { type: 'button', class: 'link', onClick: openSetup }, setupPass ? 'Test again' : 'Check my setup')),
         el('button', { type: 'button', class: 'secondary', onClick: signOut }, 'Sign out')) : null,
       el('h1', { class: 'page-title' }, tab === 'classroom' ? 'Classroom' : 'Gradebook'),
       el('p', { class: 'course-line' }, course.name),
@@ -152,10 +172,27 @@ async function startApp(session, links) {
 
   function mount() {
     view?.stop?.();
+    if (setupOpen) {
+      renderChrome();
+      const content = el('div');
+      setChildren(body, content);
+      view = setupCheckView({
+        container: content,
+        onDone(pass) {
+          if (pass) setupPass = pass;
+          setupOpen = false;
+          tab = 'classroom';
+          history.replaceState(null, '', location.pathname);
+          mount();
+          window.scrollTo(0, 0);
+        },
+      });
+      return;
+    }
     if (tab === 'classroom') classroomDot = false;
     renderChrome();
     const content = el('div');
-    setChildren(body, header(), content);
+    setChildren(body, header(), tab === 'classroom' && !setupPass ? setupReminder(openSetup) : null, content);
     view = tab === 'classroom'
       ? classroomView({ course, container: content })
       : gradebookView({ course, container: content });
@@ -185,6 +222,8 @@ async function startApp(session, links) {
     .subscribe((status) => { if (status === 'SUBSCRIBED') refreshSoon(); });
   setInterval(() => { if (document.visibilityState === 'visible') { view?.refresh?.(); checkForOpen(); } }, SAFETY_REFRESH_MS);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshSoon(); });
+
+  window.addEventListener('hashchange', () => { if (location.hash === '#setup' && !setupOpen) openSetup(); });
 
   mount();
 }
