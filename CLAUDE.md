@@ -17,7 +17,7 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 - Read-only checks: `supabase db query --remote --read-only "..."`.
 - Security/performance checks: `supabase db advisors --remote`. Known, accepted warnings:
   - `public.rls_auto_enable()` executable by anon/authenticated: Supabase's own event-trigger function behind "Enable RLS on new tables automatically". It returns `event_trigger`, so calling it directly just errors.
-  - `link_my_roster`, `start_attendance`, `stop_attendance`, `attendance_code`, `check_in`, `record_setup_check` are security definer functions signed-in users can call: intended, each checks who is calling.
+  - `link_my_roster`, `start_attendance`, `stop_attendance`, `attendance_code`, `check_in`, `record_setup_check`, `start_exam_recording`, `log_exam_gap`, `finish_exam_recording`, `exam_progress` are security definer functions signed-in users can call: intended, each checks who is calling.
   - "Multiple permissive policies": each table has one instructor policy and one student policy. Negligible at 120 students.
 - Once real student data is in the project, install Docker and test locally instead.
 
@@ -25,10 +25,11 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 
 - Plain HTML + JavaScript modules in `web/`, no build step. supabase-js loads from esm.sh. Settings in `web/js/config.js` (URL + publishable key only).
 - `web/index.html`: student page (email code sign-in, then `link_my_roster()`; asks for a student ID if no automatic match).
-- `web/instructor.html`: instructor dashboard, laid out like Top Hat's course page (Ross's reference screenshots are in `Reference Images/`, kept out of git because they show real students). `instructor.js` is the shell: sign-in (only accounts in `public.instructors` get past it), a course picker, and three tabs (`#content`, `#gradebook`, `#students`):
+- `web/instructor.html`: instructor dashboard, laid out like Top Hat's course page (Ross's reference screenshots are in `Reference Images/`, kept out of git because they show real students). `instructor.js` is the shell: sign-in (only accounts in `public.instructors` get past it), a course picker, and four tabs (`#content`, `#gradebook`, `#students`, `#exams`):
   - `instructor-content.js`: class days as folders with their questions (left), and the selected class day or question (right): present, results, points, correct answer, and every student's answer with a score box.
   - `instructor-gradebook.js`: one row per student, a column per class day (expand to see its questions), class average, click a score to change it, Spreadsheet download, Export for Canvas.
   - `instructor-students.js`: roster, Canvas import, who has signed in, unlink, course settings (name, term, allowed email domains), new course form.
+  - `instructor-exams.js`: exam camera (see below).
 - `web/js/canvas-csv.js`: reads a Canvas gradebook export; skips "Points Possible" and "Student, Test".
 - Preview locally: `python3 -m http.server 8765 --bind 127.0.0.1 --directory web` (also in `.claude/launch.json` as "web"), then open http://127.0.0.1:8765/.
 - `test-data/fake-canvas-gradebook.csv`: made-up students for testing (includes a row with SIS Login ID `rossdavilla`, so Ross can link as a student in a test course that allows gmail.com).
@@ -82,6 +83,15 @@ Docker isn't installed, so there is no local Supabase stack. Work against the ho
 - Decided by Ross (Dec 16, 2026): students test their phone's location once, anywhere (at home in week one). **passed** = accurate to 100 m; **weak** = to 1 km, still a pass with a Wi-Fi tip; **failed** = in-app browser, denied, unavailable, timed out, or less precise than 1 km. Passing is **not** required to check in; the Classroom tab shows a reminder card until a pass.
 - `setup_checks`: one row per attempt, per login (not per course: one pass covers every course). Written only by `record_setup_check()` (security definer; decides the result; needs a roster link; 30 tests an hour). No coordinates are sent or stored, only accuracy. Students read their own rows; instructors read rows of students on their rosters (`private.instructs_user`). Tests in `supabase/tests/setup_check.test.sql`.
 - Web: `setup-check.js` (screen, reminder, `latestPass`), opened from the reminder, the Account panel, or `#setup`. `web/setup/index.html` sends poll.ravilla.org/setup to `/#setup`. Students tab: "Setup check" column (latest pass, else latest try), a "Setup check not passed" filter, and a count.
+
+## Exam camera
+
+- Replaces Respondus Monitor (Ross's request, Dec 29, 2026). Students open poll.ravilla.org/exam on a phone propped beside them; it takes still photos (no video or sound) at random 10–30 s intervals. It doesn't lock the computer's browser.
+- **Not approved for real students yet.** The FERPA approval covers participation and attendance only; exam photos need their own campus approval (storage, retention, accommodations, students without a smartphone). Nothing is collected unless an exam is opened in the Exams tab. Don't add a room scan.
+- Database: `exams` (`is_open`; times stamped by trigger), `exam_recordings` (one per student per exam), `exam_gaps` (interruptions the phone noticed; add-only). Private bucket `exam-photos/<exam_id>/<roster_id>/<ms>.jpg` (JPEG, 1 MB): students can only add, to their own folder, while recording, until 15 minutes after the exam closes. The instructor reads and deletes. An exam with photos can't be deleted until its photos are. Tests in `supabase/tests/exam_camera.test.sql`.
+- Student page: `web/exam/index.html`, `exam-camera.js`, `css/exam.css`. Photos are saved in IndexedDB first, then sent one at a time and removed from the phone. "Monitoring on" must only show while new frames arrive and photos save: a frozen, muted, lost or repeated picture is an interruption, and the page keeps retrying. It checks every 30 s whether the exam was closed.
+- Instructor: Exams tab flags students with no photos for 90 s, and lists both reported interruptions and holes over 60 s the phone gave no reason for. "Received" times are the server's.
+- Storage: the Free plan's 1 GB is shared with everything else in the project; delete an exam's photos once they're no longer needed.
 
 ## Look
 

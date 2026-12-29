@@ -113,6 +113,7 @@ Decided December 2026. Nothing needs to be purchased until the pilot term starts
 - The service-role key must never go into browser code.
 - Store the minimum data: IDs, names, responses, attendance. Store no other grades.
 - **FERPA: approved (December 2026).** Ross emailed UC Merced, CSU Stanislaus and MJC; all three are fine with it, because the app records only in-class participation and attendance, not overall course grades. Keep it that way: store no other grades.
+- **Exam camera photos are not covered by that approval.** The exam camera (added December 29, 2026) needs its own approval from each campus before real students use it.
 
 ### Student view
 

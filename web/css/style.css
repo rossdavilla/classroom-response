@@ -587,3 +587,12 @@ input[type="text"].code-input {
 .setup-testing { display: flex; align-items: center; gap: 18px; padding: 18px 4px; }
 .setup-testing p { margin: 0; }
 .setup-device { margin-top: 14px; }
+
+/* Exams tab: one student's photos */
+.photo-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.photo-sheet button { margin: 0; padding: 0; min-height: 0; border: 1px solid var(--border); background: var(--white); color: var(--plum-muted); border-radius: var(--radius-sm); overflow: hidden; font-size: 0.8rem; font-weight: 600; }
+.photo-sheet button:hover:not(:disabled) { background: var(--blue-100); }
+.photo-sheet img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--track); }
+.photo-box { border: 0; border-radius: var(--radius); padding: 16px; max-width: 94vw; color: var(--plum); }
+.photo-box::backdrop { background: rgba(53, 30, 40, 0.75); }
+.photo-box img { display: block; max-width: 100%; max-height: 72vh; margin: 0 auto 10px; }

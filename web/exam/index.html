@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Exam camera – Monocle</title>
+  <link rel="icon" href="/img/monocle.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#F3FAFF">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/exam.css">
+</head>
+<body>
+  <main id="app" class="narrow">
+    <div class="card"><p>Loading…</p></div>
+  </main>
+  <section id="live" hidden>
+    <video id="video" playsinline muted autoplay></video>
+    <div class="cam-bar" id="top"><span><span id="dot"></span><span id="status" role="status"></span></span><span id="clock"></span></div>
+    <div class="cam-bar" id="bottom">
+      <div id="aim">
+        <p>Plug in your phone and prop it to one side so your hands, desk, and computer screen are all in view.</p>
+        <div class="cam-row"><button type="button" class="plain" id="flip" disabled>Switch camera</button><button type="button" id="start" disabled>Start</button></div>
+      </div>
+      <div id="run" hidden>
+        <p>Leave this page open and take your exam. Come back here when you have submitted it.</p>
+        <p id="count"></p>
+        <button type="button" id="restart" hidden>Restart camera</button>
+        <button type="button" class="plain" id="finish">Finish</button>
+      </div>
+      <div id="sure" hidden>
+        <p>Have you submitted your exam? Finishing turns the camera off.</p>
+        <div class="cam-row"><button type="button" class="plain" id="back">Go back</button><button type="button" id="really">Yes, finish</button></div>
+      </div>
+    </div>
+  </section>
+  <noscript><p class="card">This page needs JavaScript turned on.</p></noscript>
+  <script type="module" src="/js/exam-camera.js"></script>
+</body>
+</html>

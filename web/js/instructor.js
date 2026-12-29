@@ -1,18 +1,21 @@
-// Instructor dashboard: sign-in, then a course picker and three tabs, like
+// Instructor dashboard: sign-in, then a course picker and four tabs, like
 // Top Hat's course page (the look is Monocle's own):
 //   Content    class days and their questions; present, results, points
 //   Gradebook  every student's points for every question
 //   Students   roster, Canvas import, who can join
+//   Exams      exam camera: open and close it, look through the photos
 import { supabase, el, setChildren, showMessage, renderLogin, signOut, brand } from './common.js';
 import { contentView } from './instructor-content.js';
 import { gradebookView } from './instructor-gradebook.js';
 import { studentsView, newCourseForm } from './instructor-students.js';
+import { examsView } from './instructor-exams.js';
 
 const app = document.getElementById('app');
 const TABS = [
   ['content', 'Content'],
   ['gradebook', 'Gradebook'],
   ['students', 'Students'],
+  ['exams', 'Exams'],
 ];
 const COURSE_KEY = 'monocle.instructor.course';
 
@@ -132,6 +135,7 @@ function render() {
 
   if (tab === 'content') view = contentView({ course, container: main });
   else if (tab === 'gradebook') view = gradebookView({ course, container: main });
+  else if (tab === 'exams') view = examsView({ course, container: main });
   else view = studentsView({ course, container: main, onCourseChanged: async () => { await loadCourses(); render(); } });
 }
 
